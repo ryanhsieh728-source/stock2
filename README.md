@@ -165,3 +165,43 @@ docker-compose.yml
   因此當年度合計可能少於其他網站顯示的金額。
 - **外資持股**為集保／證交所申報資料，申報日偶有落後一個交易日。
 - **持倉資料只存在瀏覽器 localStorage**，換瀏覽器或清快取就會不見，也不會同步到其他裝置。
+
+---
+
+## 部署到 Cloudflare（Python Workers）
+
+線上版：<https://stock2.ryan-hsieh728.workers.dev>
+
+同一份 `backend/app` 程式同時支援 Docker 與 Cloudflare Workers：
+
+| 檔案 | 用途 |
+| --- | --- |
+| `wrangler.jsonc` | Worker 設定；`backend/static` 由 Workers Static Assets 直接提供 |
+| `backend/entry.py` | Worker 進入點，只處理 `/api/*` |
+| `backend/fastapi_lite.py` | Workers 上取代 FastAPI 的輕量路由（pandas + FastAPI 會超過啟動記憶體上限） |
+| `pyproject.toml` / `pylock.toml` | Worker 用的 Python 套件（Pyodide 版 pandas、numpy） |
+| `tools/vendor_worker_deps.py` | 把 `pylock.toml` 的套件下載到 `python_modules/` |
+
+設定 FinMind token（只需一次，沒設會用匿名額度，很快就 402）：
+
+```powershell
+npx wrangler secret put FINMIND_TOKEN
+```
+
+改完程式後重新部署：
+
+```powershell
+uv run python tools/vendor_worker_deps.py
+```
+
+```powershell
+npx wrangler deploy
+```
+
+注意事項：
+
+- 線上版沒有登入保護，知道網址的人都能使用你的 FinMind 額度。
+- Workers 免費方案的 CPU 額度是每個請求 10ms，個股頁一次運算約 0.3–0.8 秒，
+  目前可以跑，但使用量一大可能被 Cloudflare 以 1102 錯誤限流；屆時需升級 Workers Paid。
+- Workers 上的時間是 UTC，`generated_at` 會比台灣時間慢 8 小時。
+- Workers 版沒有 `/api/docs`。

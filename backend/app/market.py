@@ -5,13 +5,12 @@
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-import httpx
 import numpy as np
 import pandas as pd
 
@@ -34,7 +33,7 @@ def _num(x: Any) -> float:
         return float("nan")
 
 
-def snapshot() -> tuple[pd.DataFrame, list[str]]:
+async def snapshot() -> tuple[pd.DataFrame, list[str]]:
     """全市場當日快照：stock_id / close / volume / value。回傳 (df, 錯誤訊息)。"""
     with _snap_lock:
         hit = _snap.get("all")
@@ -45,7 +44,7 @@ def snapshot() -> tuple[pd.DataFrame, list[str]]:
     errors: list[str] = []
 
     try:
-        data = httpx.get(TWSE_ALL, timeout=30).json()
+        _, data = await fm.http_get_json(TWSE_ALL, timeout=30)
         for r in data:
             rows.append({"stock_id": str(r.get("Code", "")).strip(),
                          "close": _num(r.get("ClosingPrice")),
@@ -55,7 +54,7 @@ def snapshot() -> tuple[pd.DataFrame, list[str]]:
         errors.append(f"上市快照取得失敗（{exc.__class__.__name__}）")
 
     try:
-        data = httpx.get(TPEX_ALL, timeout=30).json()
+        _, data = await fm.http_get_json(TPEX_ALL, timeout=30)
         for r in data:
             rows.append({"stock_id": str(r.get("SecuritiesCompanyCode", "")).strip(),
                          "close": _num(r.get("Close")),
@@ -73,16 +72,16 @@ def snapshot() -> tuple[pd.DataFrame, list[str]]:
     return df, errors
 
 
-def _peer_history(stock_id: str, start: str, end: str) -> tuple[str, pd.DataFrame]:
-    df, _ = fm.try_fetch("TaiwanStockPrice", data_id=stock_id, start_date=start, end_date=end)
+async def _peer_history(stock_id: str, start: str, end: str) -> tuple[str, pd.DataFrame]:
+    df, _ = await fm.try_fetch("TaiwanStockPrice", data_id=stock_id, start_date=start, end_date=end)
     return stock_id, df
 
 
-def industry_view(stock_id: str, top_n: int = 14, days: int = 120) -> dict[str, Any]:
+async def industry_view(stock_id: str, top_n: int = 14, days: int = 120) -> dict[str, Any]:
     """產業星鏈 + 同業比較所需的全部資料。"""
     warnings: list[str] = []
 
-    info_df, info_err = fm.try_fetch("TaiwanStockInfo")
+    info_df, info_err = await fm.try_fetch("TaiwanStockInfo")
     if info_df.empty:
         return {"available": False, "error": info_err or "無法取得股票基本資料"}
 
@@ -97,7 +96,7 @@ def industry_view(stock_id: str, top_n: int = 14, days: int = 120) -> dict[str, 
     peer_ids = [str(x) for x in peers_all["stock_id"].tolist()]
     total_peers = len(peer_ids)
 
-    snap, snap_err = snapshot()
+    snap, snap_err = await snapshot()
     warnings.extend(snap_err)
 
     if snap.empty:
@@ -112,12 +111,17 @@ def industry_view(stock_id: str, top_n: int = 14, days: int = 120) -> dict[str, 
 
     histories: dict[str, pd.DataFrame] = {}
     failed: list[str] = []
-    with ThreadPoolExecutor(max_workers=PEER_WORKERS) as pool:
-        for sid, df in pool.map(lambda s: _peer_history(s, start, end), targets):
-            if df.empty or "close" not in df:
-                failed.append(sid)
-            else:
-                histories[sid] = df
+    gate = asyncio.Semaphore(PEER_WORKERS)
+
+    async def _limited(s: str) -> tuple[str, pd.DataFrame]:
+        async with gate:
+            return await _peer_history(s, start, end)
+
+    for sid, df in await asyncio.gather(*(_limited(s) for s in targets)):
+        if df.empty or "close" not in df:
+            failed.append(sid)
+        else:
+            histories[sid] = df
     if failed:
         warnings.append(f"有 {len(failed)} 檔同業資料取得失敗")
 

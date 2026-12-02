@@ -20,10 +20,10 @@ FS_FIELDS = {
 }
 
 
-def dividends(stock_id: str, years: int = 11) -> dict[str, Any]:
+async def dividends(stock_id: str, years: int = 11) -> dict[str, Any]:
     """歷年現金／股票股利，殖利率以除息年度的均價換算。"""
     start = fm.date_range(years * 366)[0]
-    df, err = fm.try_fetch("TaiwanStockDividend", data_id=stock_id,
+    df, err = await fm.try_fetch("TaiwanStockDividend", data_id=stock_id,
                            start_date=start, end_date=fm.date_range(0)[1])
     if df.empty:
         return {"available": False, "error": err}
@@ -51,7 +51,7 @@ def dividends(stock_id: str, years: int = 11) -> dict[str, Any]:
     grouped = grouped.tail(years)
 
     # 以各年度平均收盤價換算殖利率
-    price, _ = fm.try_fetch("TaiwanStockPrice", data_id=stock_id,
+    price, _ = await fm.try_fetch("TaiwanStockPrice", data_id=stock_id,
                             start_date=f"{grouped['yr'].iloc[0]}-01-01",
                             end_date=fm.date_range(0)[1])
     yields: list[float | None] = []
@@ -85,10 +85,10 @@ def dividends(stock_id: str, years: int = 11) -> dict[str, Any]:
     }
 
 
-def financials(stock_id: str, quarters: int = 12) -> dict[str, Any]:
+async def financials(stock_id: str, quarters: int = 12) -> dict[str, Any]:
     """近 N 季損益表與三率。"""
     start = fm.date_range(int(quarters / 4 * 366) + 200)[0]
-    df, err = fm.try_fetch("TaiwanStockFinancialStatements", data_id=stock_id,
+    df, err = await fm.try_fetch("TaiwanStockFinancialStatements", data_id=stock_id,
                            start_date=start, end_date=fm.date_range(0)[1])
     if df.empty:
         return {"available": False, "error": err}

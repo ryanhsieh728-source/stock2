@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "stock2",
+  "main": "backend/entry.py",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["python_workers"],
+  "assets": { "directory": "./backend/static" },
+  "vars": { "CACHE_TTL_SECONDS": "900" },
+  "observability": { "enabled": true }
+}

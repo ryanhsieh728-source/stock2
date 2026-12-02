@@ -41,9 +41,9 @@ INST_LABELS = {
 
 # ------------------------------------------------------------------ loaders
 
-def load_prices(stock_id: str, days_back: int) -> pd.DataFrame:
+async def load_prices(stock_id: str, days_back: int) -> pd.DataFrame:
     start, end = fm.date_range(days_back)
-    df = fm.fetch("TaiwanStockPrice", data_id=stock_id, start_date=start, end_date=end)
+    df = await fm.fetch("TaiwanStockPrice", data_id=stock_id, start_date=start, end_date=end)
     if df.empty:
         raise HTTPException(404, f"查無 {stock_id} 的日線資料（請確認股票代號）")
     df = df.rename(columns={"max": "high", "min": "low", "Trading_Volume": "volume_shares",
@@ -57,10 +57,10 @@ def load_prices(stock_id: str, days_back: int) -> pd.DataFrame:
     return df
 
 
-def load_institutional(stock_id: str, days_back: int):
+async def load_institutional(stock_id: str, days_back: int):
     """Returns (daily net by date, per-investor breakdown, raw rows, error)."""
     start, end = fm.date_range(days_back)
-    raw, err = fm.try_fetch("TaiwanStockInstitutionalInvestorsBuySell",
+    raw, err = await fm.try_fetch("TaiwanStockInstitutionalInvestorsBuySell",
                             data_id=stock_id, start_date=start, end_date=end)
     if raw.empty:
         return pd.DataFrame(), pd.DataFrame(), pd.DataFrame(), err
@@ -74,10 +74,10 @@ def load_institutional(stock_id: str, days_back: int):
     return daily, wide.reset_index(), raw, err
 
 
-def load_shareholding(stock_id: str, days_back: int) -> tuple[pd.DataFrame, str | None]:
+async def load_shareholding(stock_id: str, days_back: int) -> tuple[pd.DataFrame, str | None]:
     """外資及陸資持股比率（集保 / TWSE 申報資料）。"""
     start, end = fm.date_range(days_back)
-    df, err = fm.try_fetch("TaiwanStockShareholding",
+    df, err = await fm.try_fetch("TaiwanStockShareholding",
                            data_id=stock_id, start_date=start, end_date=end)
     if df.empty:
         return df, err
@@ -94,9 +94,9 @@ def load_shareholding(stock_id: str, days_back: int) -> tuple[pd.DataFrame, str 
     return df.dropna(subset=["foreign_ratio"]).reset_index(drop=True), err
 
 
-def load_margin(stock_id: str, days_back: int) -> tuple[pd.DataFrame, str | None]:
+async def load_margin(stock_id: str, days_back: int) -> tuple[pd.DataFrame, str | None]:
     start, end = fm.date_range(days_back)
-    df, err = fm.try_fetch("TaiwanStockMarginPurchaseShortSale",
+    df, err = await fm.try_fetch("TaiwanStockMarginPurchaseShortSale",
                            data_id=stock_id, start_date=start, end_date=end)
     if df.empty:
         return df, err
@@ -154,7 +154,7 @@ def quote_payload(d: pd.DataFrame) -> dict[str, Any]:
 # -------------------------------------------------------------------- routes
 
 @app.get("/api/health")
-def health() -> dict[str, Any]:
+async def health() -> dict[str, Any]:
     return {
         "status": "ok",
         "time": datetime.now().isoformat(timespec="seconds"),
@@ -164,31 +164,31 @@ def health() -> dict[str, Any]:
 
 
 @app.post("/api/cache/clear")
-def cache_clear() -> dict[str, Any]:
+async def cache_clear() -> dict[str, Any]:
     return {"cleared": fm.clear_cache()}
 
 
 @app.get("/api/stock/{stock_id}")
-def stock(stock_id: str,
+async def stock(stock_id: str,
           days: int = Query(400, ge=90, le=1500, description="往回抓取的日曆天數"),
           bars: int = Query(260, ge=30, le=1000, description="回傳的交易日根數")) -> dict[str, Any]:
     stock_id = stock_id.strip()
     warnings: list[str] = []
 
-    prices = load_prices(stock_id, days)
+    prices = await load_prices(stock_id, days)
     d = ind.enrich(prices)
 
-    inst_daily, inst_wide, inst_raw, inst_err = load_institutional(stock_id, days)
+    inst_daily, inst_wide, inst_raw, inst_err = await load_institutional(stock_id, days)
     if inst_err:
         warnings.append(f"法人資料：{inst_err}")
-    margin, margin_err = load_margin(stock_id, days)
+    margin, margin_err = await load_margin(stock_id, days)
     if margin_err:
         warnings.append(f"融資券資料：{margin_err}")
-    shares, shares_err = load_shareholding(stock_id, max(days, 400))
+    shares, shares_err = await load_shareholding(stock_id, max(days, 400))
     if shares_err:
         warnings.append(f"外資持股資料：{shares_err}")
 
-    info = fm.stock_info(stock_id)
+    info = await fm.stock_info(stock_id)
     if info.get("error"):
         warnings.append(f"股票基本資料：{info['error']}")
 
@@ -276,7 +276,7 @@ def stock(stock_id: str,
 
     # ---- fundamentals (best effort)
     fundamentals: dict[str, Any] = {}
-    rev, rev_err = fm.try_fetch("TaiwanStockMonthRevenue", data_id=stock_id,
+    rev, rev_err = await fm.try_fetch("TaiwanStockMonthRevenue", data_id=stock_id,
                                 start_date=fm.date_range(900)[0], end_date=fm.date_range(0)[1])
     if not rev.empty:
         rev = rev.tail(24).copy()
@@ -298,7 +298,7 @@ def stock(stock_id: str,
         warnings.append(f"月營收：{rev_err}")
 
     # 評價位階要看長期分布，固定抓近 5 年，不跟著 days 走
-    per, per_err = fm.try_fetch("TaiwanStockPER", data_id=stock_id,
+    per, per_err = await fm.try_fetch("TaiwanStockPER", data_id=stock_id,
                                 start_date=fm.date_range(1825)[0], end_date=fm.date_range(0)[1])
     if not per.empty:
         p = per.copy()
@@ -384,13 +384,13 @@ def stock(stock_id: str,
 
 
 @app.get("/api/kline/{stock_id}")
-def kline(stock_id: str,
+async def kline(stock_id: str,
           period: str = Query("D", pattern="^[DWM]$", description="D 日K / W 週K / M 月K"),
           bars: int = Query(120, ge=30, le=800)) -> dict[str, Any]:
     """K 線工作台專用：可切換週期與根數，含型態標註。"""
     stock_id = stock_id.strip()
     days = {"D": 800, "W": 2200, "M": 5000}[period]
-    prices = load_prices(stock_id, days)
+    prices = await load_prices(stock_id, days)
     if period != "D":
         prices = ind.resample_ohlc(prices, {"W": "W-FRI", "M": "ME"}[period])
     d = ind.enrich(prices)
@@ -420,52 +420,53 @@ def kline(stock_id: str,
 
 
 @app.get("/api/industry/{stock_id}")
-def industry(stock_id: str,
+async def industry(stock_id: str,
              top: int = Query(14, ge=5, le=30),
              days: int = Query(120, ge=60, le=400)) -> dict[str, Any]:
     """產業星鏈圖與同業比較。較慢，前端單獨載入。"""
-    return mk.industry_view(stock_id.strip(), top_n=top, days=days)
+    return await mk.industry_view(stock_id.strip(), top_n=top, days=days)
 
 
 @app.get("/api/fundamentals/{stock_id}")
-def fundamentals_route(stock_id: str) -> dict[str, Any]:
+async def fundamentals_route(stock_id: str) -> dict[str, Any]:
     """股利政策與財務報表（財報估值頁）。"""
     sid = stock_id.strip()
-    return {"dividends": fu.dividends(sid), "financials": fu.financials(sid)}
+    return {"dividends": await fu.dividends(sid), "financials": await fu.financials(sid)}
 
 
 @app.get("/api/backtest/{stock_id}")
-def backtest_route(stock_id: str,
+async def backtest_route(stock_id: str,
                    strategy: str = Query("ma_cross"),
                    days: int = Query(1200, ge=200, le=3000)) -> dict[str, Any]:
     sid = stock_id.strip()
     if strategy not in st.STRATEGIES:
         raise HTTPException(400, f"未知策略：{strategy}")
-    d = ind.enrich(load_prices(sid, days))
+    d = ind.enrich(await load_prices(sid, days))
     return st.backtest(d, strategy)
 
 
 @app.get("/api/chu/{stock_id}")
-def chu_route(stock_id: str,
+async def chu_route(stock_id: str,
               bars: int = Query(120, ge=60, le=400)) -> dict[str, Any]:
     """朱家泓技術分析法（規則式整理）。抓較長歷史以累積訊號樣本。"""
     sid = stock_id.strip()
-    d = ind.enrich(load_prices(sid, 1100))
+    d = ind.enrich(await load_prices(sid, 1100))
     out = chu.analyze(d, bars)
-    info = fm.stock_info(sid)
+    info = await fm.stock_info(sid)
     out["meta"] = {"stock_id": sid, "stock_name": info.get("stock_name") or sid,
                    "last_date": str(pd.Timestamp(d["date"].iloc[-1]).date())}
     return out
 
 
 @app.get("/api/strategies")
-def strategies() -> dict[str, Any]:
+async def strategies() -> dict[str, Any]:
     return {"strategies": [{"id": k, "label": v} for k, v in st.STRATEGIES.items()]}
 
 
-if STATIC_DIR.is_dir():
+# On Cloudflare Workers the static files are served by Workers Static Assets instead.
+if not fm.IS_PYODIDE and (STATIC_DIR / "assets").is_dir():
     app.mount("/assets", StaticFiles(directory=STATIC_DIR / "assets"), name="assets")
 
     @app.get("/")
-    def index() -> FileResponse:
+    async def index() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html")

@@ -1,14 +1,24 @@
-"""FinMind data-source adapter with a small in-process TTL cache."""
+"""FinMind data-source adapter with a small in-process TTL cache.
+
+All network calls are async so the same code runs under uvicorn (httpx) and on
+Cloudflare Python Workers (Pyodide: no threads, no sync sockets -> JS fetch).
+"""
 from __future__ import annotations
 
+import json
 import os
+import sys
 import time
 import threading
 from datetime import date, timedelta
 from typing import Any
+from urllib.parse import urlencode
 
-import httpx
 import pandas as pd
+
+IS_PYODIDE = sys.platform == "emscripten"
+if not IS_PYODIDE:
+    import httpx
 
 API_URL = "https://api.finmindtrade.com/api/v4/data"
 TOKEN = os.getenv("FINMIND_TOKEN", "").strip()
@@ -21,6 +31,35 @@ _lock = threading.Lock()
 
 class FinMindError(RuntimeError):
     pass
+
+
+class HttpError(RuntimeError):
+    """Transport-level failure (DNS, timeout, connection reset...)."""
+
+
+async def http_get_json(url: str, params: dict[str, Any] | None = None,
+                        timeout: float = 30.0) -> tuple[int, Any]:
+    """GET a URL and return (status_code, parsed JSON or None)."""
+    if IS_PYODIDE:
+        import js  # provided by the Workers runtime
+        full = url + ("?" + urlencode(params) if params else "")
+        try:
+            resp = await js.fetch(full, signal=js.AbortSignal.timeout(int(timeout * 1000)))
+            status = int(resp.status)
+            text = str(await resp.text())
+        except Exception as exc:  # noqa: BLE001
+            raise HttpError(exc.__class__.__name__) from exc
+    else:
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                r = await client.get(url, params=params)
+        except httpx.HTTPError as exc:
+            raise HttpError(exc.__class__.__name__) from exc
+        status, text = r.status_code, r.text
+    try:
+        return status, json.loads(text)
+    except ValueError:
+        return status, None
 
 
 def _cache_get(key: str) -> pd.DataFrame | None:
@@ -43,7 +82,7 @@ def clear_cache() -> int:
     return n
 
 
-def fetch(dataset: str, data_id: str | None = None,
+async def fetch(dataset: str, data_id: str | None = None,
           start_date: str | None = None, end_date: str | None = None) -> pd.DataFrame:
     """Call one FinMind dataset. Returns an empty DataFrame on 'no data'."""
     params: dict[str, Any] = {"dataset": dataset}
@@ -62,18 +101,19 @@ def fetch(dataset: str, data_id: str | None = None,
         return cached
 
     try:
-        r = httpx.get(API_URL, params=params, timeout=TIMEOUT)
-    except httpx.HTTPError as exc:
-        raise FinMindError(f"{dataset}: 連線失敗 ({exc.__class__.__name__})") from exc
+        status, payload = await http_get_json(API_URL, params, TIMEOUT)
+    except HttpError as exc:
+        raise FinMindError(f"{dataset}: 連線失敗 ({exc})") from exc
 
-    if r.status_code == 402:
+    if status == 402:
         raise FinMindError(f"{dataset}: 已達 FinMind 用量上限（402），請稍後再試或升級方案")
-    if r.status_code == 401:
+    if status == 401:
         raise FinMindError(f"{dataset}: FINMIND_TOKEN 無效或未設定（401）")
-    if r.status_code >= 400:
-        raise FinMindError(f"{dataset}: HTTP {r.status_code}")
+    if status >= 400:
+        raise FinMindError(f"{dataset}: HTTP {status}")
 
-    payload = r.json()
+    if not isinstance(payload, dict):
+        raise FinMindError(f"{dataset}: 回應格式異常")
     if payload.get("status") not in (200, "200", None):
         raise FinMindError(f"{dataset}: {payload.get('msg') or payload.get('status')}")
 
@@ -86,10 +126,10 @@ def fetch(dataset: str, data_id: str | None = None,
     return df.copy()
 
 
-def try_fetch(dataset: str, **kw) -> tuple[pd.DataFrame, str | None]:
+async def try_fetch(dataset: str, **kw) -> tuple[pd.DataFrame, str | None]:
     """Like fetch() but never raises: returns (df, error_message)."""
     try:
-        return fetch(dataset, **kw), None
+        return await fetch(dataset, **kw), None
     except FinMindError as exc:
         return pd.DataFrame(), str(exc)
     except Exception as exc:  # noqa: BLE001
@@ -102,8 +142,8 @@ def date_range(days_back: int) -> tuple[str, str]:
     return start.isoformat(), end.isoformat()
 
 
-def stock_info(stock_id: str) -> dict[str, Any]:
-    df, err = try_fetch("TaiwanStockInfo")
+async def stock_info(stock_id: str) -> dict[str, Any]:
+    df, err = await try_fetch("TaiwanStockInfo")
     if df.empty:
         return {"stock_id": stock_id, "stock_name": stock_id, "industry_category": "", "error": err}
     row = df[df["stock_id"].astype(str) == str(stock_id)]
