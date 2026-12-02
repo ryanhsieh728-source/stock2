@@ -45,7 +45,11 @@ INST_LABELS = {
 
 async def load_prices(stock_id: str, days_back: int) -> pd.DataFrame:
     start, end = fm.date_range(days_back)
-    df = await fm.fetch("TaiwanStockPrice", data_id=stock_id, start_date=start, end_date=end)
+    try:
+        df = await fm.fetch("TaiwanStockPrice", data_id=stock_id, start_date=start, end_date=end)
+    except fm.FinMindError as exc:
+        # 額度用完或 token 失效時，把真正的原因回給前端，不要只丟一個 500
+        raise HTTPException(503, str(exc)) from exc
     if df.empty:
         raise HTTPException(404, f"查無 {stock_id} 的日線資料（請確認股票代號）")
     df = df.rename(columns={"max": "high", "min": "low", "Trading_Volume": "volume_shares",
