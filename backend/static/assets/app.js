@@ -23,7 +23,7 @@
   // ------------------------------------------------------------- 主資料渲染
   function renderCore(d) {
     P.stats(d);
-    P.mainChart(d); P.decision(d); P.radar(d); P.heatZones(d); P.riskRadar(d);
+    P.mainChart(d); P.mainNote(d); P.decision(d); P.radar(d); P.heatZones(d); P.riskRadar(d);
     P.forecast(d); P.volumeProfile(d); P.institutional(d); P.risk(d);
     P.energy(d); P.health(d); P.lights(d); P.sentiment(d); P.confidence(d);
     P.chipFlow(d); P.buySellPower(d); P.strength(d); P.dealer(d);
@@ -33,8 +33,70 @@
     T.settings(d, healthInfo);
   }
 
+  // ------------------------------------------------------------- 錯誤畫面
+  let retryAction = null;
+  function showError(message, retry) {
+    $("#load-error-msg").textContent = message;
+    $("#load-error").hidden = false;
+    retryAction = retry;
+  }
+  function hideError() { $("#load-error").hidden = true; retryAction = null; }
+  $("#load-error-retry").addEventListener("click", () => {
+    const fn = retryAction;
+    hideError();
+    if (fn) fn();
+  });
+
+  // --------------------------------------------------- 網址路由（#/分頁/代號）
+  // 讓重新整理、上一頁、分享連結都能回到同一個畫面
+  const PAGES = () => $$("#nav a").map((a) => a.dataset.page);
+  function parseHash() {
+    const m = /^#\/([a-z]+)(?:\/([0-9A-Za-z]{2,8}))?/.exec(location.hash);
+    if (!m || !PAGES().includes(m[1])) return null;
+    return { page: m[1], stock: m[2] || null };
+  }
+  function syncHash() {
+    const want = `#/${S.state.page}/${S.state.stock}`;
+    if (location.hash !== want) location.hash = want;
+  }
+
+  // ------------------------------------------------------------- 最近查看
+  const RECENT_MAX = 8;
+  function pushRecent(id, name) {
+    const list = store.get("recent", []).filter((x) => x.id !== id);
+    list.unshift({ id, name });
+    store.set("recent", list.slice(0, RECENT_MAX));
+  }
+  function renderRecent() {
+    const el = $("#recent");
+    const list = store.get("recent", []).filter((x) => x.id !== S.state.stock).slice(0, 5);
+    if (!list.length) { el.hidden = true; return; }
+    el.replaceChildren();
+    const label = document.createElement("span");
+    label.className = "recent-label";
+    label.textContent = "最近";
+    el.appendChild(label);
+    list.forEach((x) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "recent-chip";
+      b.dataset.id = x.id;
+      b.title = `${x.id} ${x.name}`;
+      b.textContent = x.name || x.id;      // textContent：名稱來自外部資料，不當 HTML 解讀
+      el.appendChild(b);
+    });
+    el.hidden = false;
+  }
+  $("#recent").addEventListener("click", (e) => {
+    const b = e.target.closest(".recent-chip");
+    if (!b) return;
+    $("#stock-input").value = b.dataset.id;
+    load(b.dataset.id);
+  });
+
   async function load(stockId) {
     loading(true);
+    hideError();
     try {
       const d = await api(`/api/stock/${encodeURIComponent(stockId)}`);
       S.state.stock = stockId;
@@ -48,11 +110,17 @@
       S.state.news = null;
       renderCore(d);
       document.title = `${d.meta.stock_name} ${stockId} — 台股 AI 儀表板`;
+      $("#stock-input").value = stockId;
       store.set("last_stock", stockId);
+      pushRecent(stockId, d.meta.stock_name);
+      renderRecent();
+      syncHash();
       await runPageLoader(S.state.page);
       S.resizeAll();
     } catch (e) {
-      toast("載入失敗：" + e.message, 5000);
+      // 留著上一檔的畫面，只在上方說明原因並提供重試
+      showError(`${stockId}：${e.message}`, () => load(stockId));
+      if (S.state.stock) $("#stock-input").value = S.state.stock;
     } finally {
       loading(false);
     }
@@ -65,7 +133,9 @@
       loading(true);
       await fn();
     } catch (e) {
-      toast(`${page} 載入失敗：${e.message}`, 5000);
+      const a = $(`#nav a[data-page="${page}"]`);
+      const name = a ? a.textContent.trim() : page;
+      showError(`「${name}」這一頁的資料載入失敗：${e.message}`, () => runPageLoader(page));
     } finally {
       loading(false);
       S.resizeAll();
@@ -90,8 +160,35 @@
       if (S.state.data) { P.health(S.state.data); P.buySellPower(S.state.data); P.strength(S.state.data); }
     });
     store.set("last_page", page);
-    if (S.state.data) runPageLoader(page);
+    hideError();
+    if (S.state.data) { syncHash(); runPageLoader(page); }
   }
+
+  // 上一頁／下一頁，或直接改網址
+  window.addEventListener("hashchange", () => {
+    const h = parseHash();
+    if (!h) return;
+    if (h.stock && h.stock !== S.state.stock) {
+      if (h.page !== S.state.page) {
+        S.state.page = h.page;
+        setTitle(h.page);
+        $$("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.page === h.page));
+        $$(".page").forEach((s) => { s.hidden = s.dataset.page !== h.page; });
+      }
+      load(h.stock);
+    } else if (h.page !== S.state.page) {
+      showPage(h.page);
+    }
+  });
+
+  // 按 / 直接跳到搜尋框（正在輸入文字時不攔截）
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+    e.preventDefault();
+    $("#stock-input").focus();
+  });
 
   // --------------------------------------------------------- 手機版抽屜
   const setNav = (open) => {
@@ -372,9 +469,12 @@ ${figures}
   (async function boot() {
     const t = store.get("theme", null);
     if (t) document.documentElement.setAttribute("data-theme", t);
-    const last = store.get("last_stock", null);
+    // 網址裡有指定就以網址為準（分享連結、重新整理），否則回到上次離開的地方
+    const fromUrl = parseHash();
+    const last = (fromUrl && fromUrl.stock) || store.get("last_stock", null);
     if (last) $("#stock-input").value = last;
-    const page = store.get("last_page", "overview");
+    const stored = store.get("last_page", "overview");
+    const page = fromUrl ? fromUrl.page : (PAGES().includes(stored) ? stored : "overview");
 
     T.bindPositionForm();
     try { healthInfo = await api("/api/health"); } catch (_) { /* 後端未就緒 */ }

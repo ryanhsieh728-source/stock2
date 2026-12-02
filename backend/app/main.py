@@ -118,15 +118,15 @@ async def load_margin(stock_id: str, days_back: int) -> tuple[pd.DataFrame, str 
 
 def series_payload(d: pd.DataFrame, bars: int) -> dict[str, Any]:
     t = d.tail(bars)
-    def col(name: str) -> list:
-        if name not in t:
-            return []
-        return [an._f(v, 4) for v in t[name]]
+
+    def col(name: str, nd: int = 4) -> list:
+        return an._fl(t[name].values, nd) if name in t else []
+
+    o, c, l, h = (an._fl(t[k].values) for k in ("open", "close", "low", "high"))
     return {
-        "dates": [str(pd.Timestamp(x).date()) for x in t["date"]],
-        "ohlc": [[an._f(o), an._f(c), an._f(l), an._f(h)]  # ECharts candlestick order
-                 for o, c, l, h in zip(t["open"], t["close"], t["low"], t["high"])],
-        "volume": [an._f(v, 0) for v in t["volume"]],
+        "dates": t["date"].dt.strftime("%Y-%m-%d").tolist(),
+        "ohlc": [list(x) for x in zip(o, c, l, h)],      # ECharts candlestick order
+        "volume": col("volume", 0),
         "ret": col("ret"),
         "ma5": col("ma5"), "ma10": col("ma10"), "ma20": col("ma20"), "ma60": col("ma60"),
         "bb_up": col("bb_up"), "bb_low": col("bb_low"),
@@ -165,7 +165,7 @@ async def health() -> dict[str, Any]:
         "status": "ok",
         "time": datetime.now().isoformat(timespec="seconds"),
         "finmind_token": bool(fm.TOKEN),
-        "cache_ttl": fm.CACHE_TTL,
+        "cache_ttl": fm.cache_ttl(),
     }
 
 

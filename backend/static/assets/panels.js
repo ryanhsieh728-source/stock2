@@ -72,7 +72,7 @@ window.PANELS = (() => {
         { name: "日K", type: "candlestick", data: s.ohlc, z: 2,
           itemStyle: { color: UP(), color0: DOWN(), borderColor: UP(), borderColor0: DOWN() },
           markLine: { symbol: "none", silent: true,
-            label: { position: "insideEndTop", color: css("--muted"), fontSize: 10, formatter: (p) => p.name },
+            label: { show: !S.isMobile(), position: "insideEndTop", color: css("--muted"), fontSize: 10, formatter: (p) => p.name },
             lineStyle: { color: css("--accent"), type: "dashed", width: 1 }, data: marks } },
         line("MA5", s.ma5, "#7f8ff4"), line("MA10", s.ma10, "#46d39a"),
         line("MA20", s.ma20, "#ff8f7a"), line("MA60", s.ma60, "#9aa2d0", 1, "dotted"),
@@ -81,6 +81,18 @@ window.PANELS = (() => {
           itemStyle: { color: (p) => ((s.ret[p.dataIndex] || 0) >= 0 ? UP() : DOWN()), opacity: 0.65 } },
       ],
     }));
+  }
+
+  /** 手機上價位標籤會壓到 K 棒，所以圖上不標字，改列在圖的下方 */
+  function mainNote(d) {
+    const z = d.zones, fv = d.panels.fair_value;
+    const parts = [];
+    if (z.resistance) parts.push(`壓力 <b>${fmt(z.resistance)}</b>`);
+    if (z.vwap20) parts.push(`均價 <b>${fmt(z.vwap20)}</b>`);
+    if (fv && fv.available) parts.push(`合理價 <b>${fmt(fv.fair)}</b>`);
+    if (z.support) parts.push(`支撐 <b>${fmt(z.support)}</b>`);
+    const el = $("#main-note");
+    if (el) el.innerHTML = "圖上虛線由上而下：" + parts.join("｜");
   }
 
   // --------------------------------------------------------- 02 AI 決策核心
@@ -503,7 +515,7 @@ window.PANELS = (() => {
   }
 
   return {
-    stats, mainChart, decision, radar, heatZones, riskRadar, forecast, volumeProfile,
+    stats, mainChart, mainNote, decision, radar, heatZones, riskRadar, forecast, volumeProfile,
     institutional, instTable, instCumulative, risk,
     energy, health, lights, sentiment, confidence, chipFlow, buySellPower, strength, dealer,
     marginChart, shareholding, revenue, river, dividends,

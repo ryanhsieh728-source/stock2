@@ -137,7 +137,8 @@ def _save_disk(stock_id: str, data: dict[str, list[dict]]) -> None:
 
 # ------------------------------------------------------------------ 抓取
 async def _finmind_day(stock_id: str, day: str) -> tuple[str, list[dict] | None, str | None]:
-    df, err = await fm.try_fetch("TaiwanStockNews", data_id=stock_id, start_date=day)
+    # 今天的新聞還在增加，最多快取 15 分鐘；過去日期由本模組自己永久保存
+    df, err = await fm.try_fetch("TaiwanStockNews", data_id=stock_id, start_date=day, max_age=900)
     if err:
         return day, None, err
     rows = []

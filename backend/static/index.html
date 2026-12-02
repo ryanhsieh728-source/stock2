@@ -49,11 +49,12 @@
       <button class="nav-toggle" id="nav-toggle" aria-label="開啟選單" aria-expanded="false">☰</button>
       <h2 id="page-title">總覽</h2>
       <form id="search" class="search">
-        <input id="stock-input" value="2330" autocomplete="off" spellcheck="false" placeholder="代號或名稱" aria-label="股票代號或名稱" role="combobox" aria-expanded="false" aria-controls="search-suggest">
+        <input id="stock-input" value="2330" autocomplete="off" spellcheck="false" placeholder="代號或名稱（按 / 搜尋）" aria-label="股票代號或名稱" role="combobox" aria-expanded="false" aria-controls="search-suggest">
         <span id="stock-name" class="pill-name">台積電</span>
         <button type="submit" class="primary">分析</button>
         <ul id="search-suggest" class="suggest" role="listbox" hidden></ul>
       </form>
+      <div class="recent no-print" id="recent" hidden></div>
       <div class="top-actions no-print">
         <div class="source" id="source-chip"><i></i><span>資料來源：FinMind</span></div>
         <button class="ghost icon-btn" id="btn-refresh" title="清除快取並重新抓取" aria-label="清快取重抓">⟳</button>
@@ -71,6 +72,10 @@
     </header>
     <div id="progress" class="progress" hidden></div>
 
+    <div id="load-error" class="load-error" role="alert" hidden>
+      <div><b>資料載入失敗</b><p id="load-error-msg"></p></div>
+      <button class="primary" id="load-error-retry" type="button">重試</button>
+    </div>
     <div id="warnings" class="warnings" hidden></div>
     <section class="quote" id="stats"></section>
     <p class="range" id="range-line">載入中…</p>
@@ -81,6 +86,7 @@
         <article class="card span-8">
           <header><b>01</b> 主K線圖 <small>均線 · 布林通道 · 壓力支撐 · 合理價</small></header>
           <div class="chart h-400" id="c-main"></div>
+          <p class="note only-mobile" id="main-note"></p>
         </article>
         <article class="card span-4">
           <header><b>02</b> AI 決策核心 <small>規則式判讀</small></header>
