@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>台股 AI 儀表板</title>
+<link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+<div class="shell">
+  <div class="nav-backdrop" id="nav-backdrop"></div>
+
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <h1>台股 AI</h1>
+      <p>主力判讀台 · STOCK RADAR</p>
+    </div>
+    <nav id="nav">
+      <div class="nav-group">技術面</div>
+      <a data-page="overview" class="active"><span>總覽</span></a>
+      <a data-page="flow"><span>主力動能</span></a>
+      <a data-page="kline"><span>K線工作台</span></a>
+      <a data-page="chu"><span>朱家泓分析</span></a>
+      <div class="nav-group">產業</div>
+      <a data-page="chain"><span>產業星鏈</span></a>
+      <a data-page="compare"><span>產業比較</span></a>
+      <div class="nav-group">基本面與籌碼</div>
+      <a data-page="basic"><span>基本面</span></a>
+      <a data-page="finance"><span>財報估值</span></a>
+      <a data-page="chips"><span>籌碼風險</span></a>
+      <div class="nav-group">研判</div>
+      <a data-page="ai"><span>AI 研判</span></a>
+      <a data-page="news"><span>新聞情緒</span></a>
+      <a data-page="report"><span>任務報告</span></a>
+      <div class="nav-group">交易</div>
+      <a data-page="positions"><span>持倉警示</span></a>
+      <a data-page="backtest"><span>策略回測</span></a>
+      <div class="nav-group">系統</div>
+      <a data-page="settings"><span>API 設定</span></a>
+    </nav>
+    <div class="side-foot">
+      <button id="btn-theme" class="ghost">切換配色</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="nav-toggle" id="nav-toggle" aria-label="開啟選單" aria-expanded="false">☰</button>
+      <h2 id="page-title">總覽</h2>
+      <form id="search" class="search">
+        <input id="stock-input" value="2330" inputmode="numeric" autocomplete="off" aria-label="股票代號">
+        <span id="stock-name" class="pill-name">台積電</span>
+        <button type="submit" class="primary">分析</button>
+      </form>
+      <div class="top-actions no-print">
+        <div class="source" id="source-chip"><i></i><span>資料來源：FinMind</span></div>
+        <button class="ghost icon-btn" id="btn-refresh" title="清除快取並重新抓取" aria-label="清快取重抓">⟳</button>
+        <div class="menu" id="export-menu">
+          <button class="ghost" id="export-toggle" aria-haspopup="true" aria-expanded="false">匯出 ▾</button>
+          <div class="menu-list" id="export-list" hidden>
+            <button data-export="dashboard">本頁圖表拼成一張 PNG</button>
+            <button data-export="charts">本頁每張圖各存 PNG</button>
+            <button data-export="csv">日線資料 CSV</button>
+            <button data-export="html">離線報告 HTML</button>
+            <button data-export="print">列印 / 另存 PDF</button>
+          </div>
+        </div>
+      </div>
+    </header>
+    <div id="progress" class="progress" hidden></div>
+
+    <div id="warnings" class="warnings" hidden></div>
+    <section class="quote" id="stats"></section>
+    <p class="range" id="range-line">載入中…</p>
+
+    <!-- ============================================ 總覽 -->
+    <section class="page" data-page="overview">
+      <div class="grid">
+        <article class="card span-8">
+          <header><b>01</b> 主K線圖 <small>均線 · 布林通道 · 壓力支撐 · 合理價</small></header>
+          <div class="chart h-400" id="c-main"></div>
+        </article>
+        <article class="card span-4">
+          <header><b>02</b> AI 決策核心 <small>規則式判讀</small></header>
+          <div id="decision" class="decision"></div>
+        </article>
+
+        <article class="card span-4">
+          <header><b>03</b> 多維度判讀 <small>六維雷達</small></header>
+          <div class="chart h-240" id="c-radar"></div>
+          <div class="grade-line" id="grade-line"></div>
+        </article>
+        <article class="card span-4">
+          <header><b>04</b> AI 籌碼熱區圖 <small>量價分布分區</small></header>
+          <div id="heat-zones" class="zonelist"></div>
+        </article>
+        <article class="card span-4">
+          <header><b>05</b> 風險雷達圖 <small>三維風險</small></header>
+          <div class="chart h-200" id="c-riskradar"></div>
+          <div id="risk-index" class="grade-line"></div>
+        </article>
+
+        <article class="card span-6">
+          <header><b>06</b> 累積型情境路徑圖 <small>常態假設模型，非預測</small></header>
+          <div class="chart h-280" id="c-forecast"></div>
+          <p class="note" id="forecast-note"></p>
+        </article>
+        <article class="card span-6">
+          <header><b>07</b> 成交價格結構分布 <small>近 120 日量價分布</small></header>
+          <div class="chart h-280" id="c-vp"></div>
+          <p class="note" id="vp-note"></p>
+        </article>
+
+        <article class="card span-8">
+          <header><b>08</b> 法人行為計量 <small>三大法人買賣超（張）</small></header>
+          <div class="chart h-280" id="c-inst"></div>
+          <p class="note" id="inst-note"></p>
+        </article>
+        <article class="card span-4">
+          <header><b>09</b> 短線風險評分 <small>規則式，分數越高越需留意</small></header>
+          <div id="risk" class="risk"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============================================ 主力動能 -->
+    <section class="page" data-page="flow" hidden>
+      <div class="grid">
+        <article class="card span-3">
+          <header><b>10</b> AI 多空能量條 <small>20 日紅K量／黑K量</small></header>
+          <div id="energy" class="energy"></div>
+        </article>
+        <article class="card span-5">
+          <header><b>11</b> 健康度綜合評估表 <small>四項規則式評分</small></header>
+          <div class="chart h-280" id="c-health"></div>
+        </article>
+        <article class="card span-2">
+          <header><b>12</b> 信號燈 <small>規則式</small></header>
+          <div id="lights" class="lights"></div>
+        </article>
+        <article class="card span-2">
+          <header><b>13</b> 個股情緒評分 <small>規則式</small></header>
+          <div id="sentiment" class="decision"></div>
+        </article>
+
+        <article class="card span-4">
+          <header><b>14</b> AI 信心維度 <small>資料與訊號品質</small></header>
+          <div id="confidence" class="risk"></div>
+        </article>
+        <article class="card span-4">
+          <header><b>15</b> 籌碼異動摘要 <small>今日法人與信用交易</small></header>
+          <div id="chipflow" class="decision"></div>
+          <div class="chart h-90" id="c-spark"></div>
+        </article>
+        <article class="card span-4">
+          <header><b>16</b> 買賣力分布圖 <small>法人與非法人</small></header>
+          <div class="chart h-280" id="c-power"></div>
+          <p class="note" id="power-note"></p>
+        </article>
+
+        <article class="card span-5">
+          <header><b>17</b> 多空強度分布 <small>規則式</small></header>
+          <div class="chart h-200" id="c-strength"></div>
+          <p class="note" id="strength-note"></p>
+        </article>
+        <article class="card span-7">
+          <header><b>18</b> 主力追蹤總評判 <small>規則式</small></header>
+          <div id="dealer" class="dealer"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============================================ K線工作台 -->
+    <section class="page" data-page="kline" hidden>
+      <div class="grid">
+        <article class="card span-12">
+          <header>
+            <b>19</b> K 線工作台
+            <small>日／週／月K · 布林 · ATR／OBV／DMI／乖離率 · 畫線工具 · 型態辨識</small>
+          </header>
+          <div class="tools">
+            <span class="tool-group">週期
+              <button class="tab active" data-period="D">日K</button>
+              <button class="tab" data-period="W">週K</button>
+              <button class="tab" data-period="M">月K</button>
+            </span>
+            <span class="tool-group">範圍
+              <select id="kl-bars">
+                <option value="60">60 根</option>
+                <option value="120" selected>120 根</option>
+                <option value="250">250 根</option>
+                <option value="500">500 根</option>
+              </select>
+            </span>
+            <span class="tool-group">疊圖
+              <button class="tab active" data-overlay="ma">均線</button>
+              <button class="tab active" data-overlay="bb">布林通道</button>
+              <button class="tab active" data-overlay="pattern">型態辨識</button>
+            </span>
+            <span class="tool-group">副圖
+              <button class="tab active" data-sub="atr">ATR</button>
+              <button class="tab" data-sub="obv">OBV</button>
+              <button class="tab" data-sub="dmi">DMI</button>
+              <button class="tab" data-sub="bias">乖離率</button>
+              <button class="tab" data-sub="rsi">RSI</button>
+              <button class="tab" data-sub="macd">MACD</button>
+              <button class="tab" data-sub="kd">KD</button>
+            </span>
+            <span class="tool-group">畫線
+              <button class="tab" data-draw="trend">╱ 趨勢線</button>
+              <button class="tab" data-draw="hline">— 水平線</button>
+              <button class="tab" data-draw="fib">≡ 斐波那契</button>
+              <button class="tab" data-draw="erase">⌫ 擦除</button>
+              <button class="tab" id="draw-undo">↶ 復原</button>
+              <button class="tab" id="draw-clear">🗑 清除</button>
+            </span>
+          </div>
+          <div class="chart h-460" id="c-kline"></div>
+          <div class="chart h-180" id="c-klsub"></div>
+          <p class="note" id="kl-note"></p>
+          <p class="note" id="kl-patterns"></p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============================================ 朱家泓分析 -->
+    <section class="page" data-page="chu" hidden>
+      <div class="grid">
+        <article class="card span-5">
+          <header><b>45</b> 朱家泓戰法總評 <small>規則式整理，非本人意見</small></header>
+          <div id="chu-verdict"></div>
+        </article>
+        <article class="card span-7">
+          <header><b>46</b> 四大金剛 <small>波浪型態 · 均線 · K 線 · 成交量</small></header>
+          <div id="chu-pillars" class="chu-pillars"></div>
+        </article>
+
+        <article class="card span-8">
+          <header><b>47</b> 轉折波與進場訊號 <small>MA5 轉折波 · 頭底標記 · 近 120 日</small></header>
+          <div class="chart h-460" id="c-chu"></div>
+          <div class="note" id="chu-chart-note"></div>
+        </article>
+        <article class="card span-4">
+          <header><b>48</b> 進場條件檢查表 <small>今日是否符合</small></header>
+          <div id="chu-checks" class="chu-checks"></div>
+        </article>
+
+        <article class="card span-5">
+          <header><b>49</b> 操作計畫 <small>停損 · 停利 · 關鍵價位</small></header>
+          <div id="chu-plan" class="decision"></div>
+        </article>
+        <article class="card span-7">
+          <header><b>50</b> 歷史訊號與事後表現 <small>最近 20 筆</small></header>
+          <div class="stats chu-stats" id="chu-stats"></div>
+          <div class="table-wrap"><table id="t-chu"></table></div>
+          <p class="note" id="chu-sig-note"></p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============================================ 產業星鏈 -->
+    <section class="page" data-page="chain" hidden>
+      <div class="grid">
+        <article class="card span-8">
+          <header><b>20</b> 產業星鏈圖 <small>同業個股關聯 · 相對強弱</small></header>
+          <div class="chart h-460" id="c-chain"></div>
+          <p class="note" id="chain-note"></p>
+        </article>
+        <article class="card span-4">
+          <header><b>21</b> 同業相對位置 <small>近 20 日</small></header>
+          <div id="chain-stats" class="decision"></div>
+          <div class="table-wrap" style="margin-top:10px"><table id="t-chain"></table></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============================================ 產業比較 -->
+    <section class="page" data-page="compare" hidden>
+      <div class="grid">
+        <article class="card span-6">
+          <header><b>22</b> 同業漲跌比較 <small>今日／20 日／60 日</small></header>
+          <div class="chart h-420" id="c-cmp"></div>
+        </article>
+        <article class="card span-6">
+          <header><b>23</b> 同業連動性 <small>日報酬相關係數 vs 20 日漲跌</small></header>
+          <div class="chart h-420" id="c-corr"></div>
+          <p class="note" id="cmp-note"></p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============================================ 基本面 -->
+    <section class="page" data-page="basic" hidden>
+      <div class="grid">
+        <article class="card span-6">
+          <header><b>24</b> 月營收 <small>年增率 · 月增率</small></header>
+          <div class="chart h-300" id="c-rev"></div>
+          <p class="note" id="rev-note"></p>
+        </article>
+        <article class="card span-6">
+          <header><b>25</b> 本益比／淨值比河流圖 <small>近 5 年評價位階</small></header>
+          <div class="chart h-300" id="c-river"></div>
+          <p class="note" id="river-note"></p>
+        </article>
+        <article class="card span-6">
+          <header><b>26</b> 股利與殖利率 <small>歷年配發</small></header>
+          <div class="chart h-300" id="c-div"></div>
+          <p class="note" id="div-note"></p>
+        </article>
+        <article class="card span-6">
+          <header><b>27</b> 外資持股比率 <small>近一年 vs 股價</small></header>
+          <div class="chart h-300" id="c-share"></div>
+          <p class="note" id="share-note"></p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============================================ 財報估值 -->
+    <section class="page" data-page="finance" hidden>
+      <div class="grid">
+        <article class="card span-7">
+          <header><b>28</b> 損益表趨勢 <small>近 12 季，億元</small></header>
+          <div class="chart h-320" id="c-is"></div>
+        </article>
+        <article class="card span-5">
+          <header><b>29</b> 三率與 EPS <small>毛利率／營益率／淨利率</small></header>
+          <div class="chart h-320" id="c-margin"></div>
+        </article>
+        <article class="card span-5">
+          <header><b>30</b> 合理價推估 <small>本益比中位數法</small></header>
+          <div id="fairvalue" class="decision"></div>
+        </article>
+        <article class="card span-7">
+          <header><b>31</b> 財務摘要 <small>近 12 季</small></header>
+          <div class="table-wrap"><table id="t-fin"></table></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============================================ 籌碼風險 -->
+    <section class="page" data-page="chips" hidden>
+      <div class="grid">
+        <article class="card span-6">
+          <header><b>32</b> 融資融券餘額 <small>近 60 日</small></header>
+          <div class="chart h-300" id="c-margin2"></div>
+          <p class="note" id="margin-note"></p>
+        </article>
+        <article class="card span-6">
+          <header><b>33</b> 外資持股摘要 <small>集保申報</small></header>
+          <div id="share-stats" class="decision"></div>
+        </article>
+        <article class="card span-6">
+          <header><b>34</b> 法人累積買賣超 <small>近 60 日累積（張）</small></header>
+          <div class="chart h-300" id="c-instcum"></div>
+        </article>
+        <article class="card span-6">
+          <header><b>35</b> 法人明細 <small>近 20 日</small></header>
+          <div class="table-wrap"><table id="t-inst"></table></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============================================ AI 研判 -->
+    <section class="page" data-page="ai" hidden>
+      <div class="grid">
+        <article class="card span-7">
+          <header><b>36</b> AI 綜合研判 <small>規則式彙整，非投資建議</small></header>
+          <div id="ai-verdict" class="verdict"></div>
+        </article>
+        <article class="card span-5">
+          <header><b>37</b> 訊號清單 <small>目前成立的規則</small></header>
+          <div class="table-wrap"><table id="t-signals"></table></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============================================ 新聞情緒 -->
+    <section class="page" data-page="news" hidden>
+      <div class="grid">
+        <article class="card span-12">
+          <header><b>38</b> 新聞情緒 <small>需要外部新聞來源</small></header>
+          <div id="news" class="empty-state"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============================================ 持倉警示 -->
+    <section class="page" data-page="positions" hidden>
+      <div class="grid">
+        <article class="card span-5">
+          <header><b>39</b> 新增持倉 <small>只存在本機瀏覽器</small></header>
+          <form id="pos-form" class="posform">
+            <label>股票代號<input name="stock_id" required placeholder="2330"></label>
+            <label>買進價<input name="cost" type="number" step="0.01" required placeholder="1000"></label>
+            <label>股數（張）<input name="lots" type="number" step="0.001" required placeholder="1"></label>
+            <label>停損價<input name="stop" type="number" step="0.01" placeholder="選填"></label>
+            <label>停利價<input name="take" type="number" step="0.01" placeholder="選填"></label>
+            <button type="submit" class="primary">加入持倉</button>
+          </form>
+        </article>
+        <article class="card span-7">
+          <header><b>40</b> 持倉與警示 <small>以最新收盤價計算</small></header>
+          <div class="table-wrap"><table id="t-pos"></table></div>
+          <p class="note">警示依停損／停利價與最新收盤價比對。報酬未計手續費與稅。</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============================================ 策略回測 -->
+    <section class="page" data-page="backtest" hidden>
+      <div class="grid">
+        <article class="card span-12">
+          <header>
+            <b>41</b> 策略回測 <small id="bt-label">規則式訊號，歷史結果不代表未來</small>
+          </header>
+          <div class="tools">
+            <span class="tool-group">策略 <select id="bt-strategy"></select></span>
+            <span class="tool-group">期間
+              <select id="bt-days">
+                <option value="400">近 1 年</option>
+                <option value="800">近 2 年</option>
+                <option value="1200" selected>近 3 年</option>
+                <option value="2000">近 5 年</option>
+              </select>
+            </span>
+            <button class="primary" id="bt-run">執行回測</button>
+          </div>
+          <div class="stats" id="bt-stats"></div>
+          <div class="chart h-320" id="c-bt"></div>
+          <div class="chart h-140" id="c-btdd"></div>
+          <div class="table-wrap" style="max-height:220px"><table id="t-bt"></table></div>
+          <p class="note" id="bt-note"></p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============================================ 任務報告 -->
+    <section class="page" data-page="report" hidden>
+      <div class="grid">
+        <article class="card span-12">
+          <header><b>42</b> 任務報告 <small>本次分析的完整彙整</small></header>
+          <div id="report" class="verdict"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============================================ API 設定 -->
+    <section class="page" data-page="settings" hidden>
+      <div class="grid">
+        <article class="card span-6">
+          <header><b>43</b> 服務狀態 <small>後端與資料來源</small></header>
+          <div id="settings" class="decision"></div>
+        </article>
+        <article class="card span-6">
+          <header><b>44</b> 資料集取得狀況 <small>本次查詢</small></header>
+          <div class="table-wrap"><table id="t-datasets"></table></div>
+          <p class="note">FinMind token 需填在專案根目錄的 .env（FINMIND_TOKEN），
+            重啟容器後生效。基於安全考量，不開放從瀏覽器寫入 token。</p>
+        </article>
+      </div>
+    </section>
+
+    <footer class="disclaimer" id="disclaimer"></footer>
+  </main>
+</div>
+
+<div id="loading" class="loading" hidden><div class="spinner"></div><p>抓取資料中…</p></div>
+<div id="toast" class="toast" hidden></div>
+
+<script src="/assets/echarts.min.js"></script>
+<script src="/assets/core.js"></script>
+<script src="/assets/panels.js"></script>
+<script src="/assets/tools.js"></script>
+<script src="/assets/chu.js"></script>
+<script src="/assets/app.js"></script>
+</body>
+</html>
