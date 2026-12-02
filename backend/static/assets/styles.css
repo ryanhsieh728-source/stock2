@@ -625,3 +625,127 @@ td.self, th.self { color: var(--warn); font-weight: 700; }
   .menu-list { min-width: 190px; }
 }
 @media print { .progress, .top-actions { display: none !important; } }
+
+/* ============================================================== 新聞情緒 */
+.mini-select { background: var(--panel-2); color: var(--txt); border: 1px solid var(--line);
+  border-radius: 8px; padding: 3px 6px; font-size: 11px; font-family: inherit; }
+.news-list { list-style: none; margin: 0; padding: 0; max-height: 520px; overflow: auto; }
+.news-list li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 2px;
+  border-bottom: 1px solid var(--line); }
+.news-list li:last-child { border-bottom: 0; }
+.news-score { flex: none; width: 46px; text-align: center; font-weight: 800; font-size: 12px;
+  padding: 4px 0; border-radius: 8px; background: var(--panel-2); font-variant-numeric: tabular-nums; }
+.news-score.bull { background: rgba(255,107,122,.14); }
+.news-score.bear { background: rgba(70,211,154,.14); }
+.news-title { font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.news-title a { color: var(--txt); text-decoration: none; }
+.news-title a:hover { color: var(--accent); text-decoration: underline; }
+.news-meta { font-size: 11px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+#t-news-val td small { color: var(--muted); font-size: 10.5px; }
+#news-words .chu-aux { margin-top: 8px; }
+
+/* ============================================= 主力動能頁：結論優先版面 */
+.grid.even { align-items: stretch; }
+.grid.even > .card { display: flex; flex-direction: column; }
+/* 圖表維持自己的固定高度；設成 flex:1 會在卡片沒有多餘高度時被壓扁 */
+.grid.even > .card > .chart { flex: none; }
+.grid.even > .card > .note { margin-top: auto; padding-top: 10px; }
+
+.verdict-card { border-color: var(--panel-3); }
+.flow-hero { display: grid; gap: 16px 22px; align-items: stretch;
+  grid-template-columns: minmax(250px, 1.15fr) minmax(0, 2.4fr) minmax(170px, .8fr); }
+.flow-verdict { border-radius: var(--radius-sm); padding: 18px 20px; background: var(--panel-2);
+  border-left: 5px solid var(--accent); display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+.flow-verdict.bull { border-left-color: var(--up); background: linear-gradient(110deg, rgba(255,107,122,.13), var(--panel-2) 70%); }
+.flow-verdict.bear { border-left-color: var(--down); background: linear-gradient(110deg, rgba(70,211,154,.13), var(--panel-2) 70%); }
+.flow-tag { font-size: 11px; color: var(--muted); letter-spacing: .6px; }
+.flow-verdict > b { font-size: clamp(22px, 2.3vw, 32px); font-weight: 900; line-height: 1.25; }
+.flow-verdict > em { font-style: normal; font-size: 12px; color: var(--txt-2); }
+
+.flow-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.flow-tile { background: var(--panel-2); border-radius: var(--radius-sm); padding: 12px 14px;
+  display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; }
+.flow-tile span { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flow-tile b { font-size: clamp(15px, 1.35vw, 20px); font-weight: 800; white-space: nowrap;
+  font-variant-numeric: tabular-nums; }
+.flow-tile em { font-style: normal; font-size: 10.5px; color: var(--muted); }
+
+.flow-lights { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; align-content: center;
+  background: var(--panel-2); border-radius: var(--radius-sm); padding: 12px 14px; }
+.flow-note { grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--txt-2); line-height: 1.8; }
+.flow-note .warn-text { display: block; font-size: 11px; margin-top: 2px; }
+
+.senti-row { display: flex; flex-direction: column; gap: 6px; }
+.senti-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 12.5px; }
+.senti-head span { color: var(--muted); }
+.senti-head b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.senti-head small { font-size: 11px; font-weight: 500; color: var(--muted); margin-left: 8px; }
+.bar.mid { position: relative; height: 9px; overflow: visible; }
+.bar.mid i { border-radius: 99px; }
+.bar.mid i.bull { background: var(--up); } .bar.mid i.bear { background: var(--down); }
+.bar.mid::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px;
+  background: var(--txt-2); opacity: .55; border-radius: 2px; }
+
+.chipflow-wrap { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 16px; align-items: center; }
+.chipflow-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 10px; }
+
+@media (max-width: 1280px) {
+  .flow-hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .flow-tiles { grid-column: 1 / -1; order: 3; }
+}
+@media (max-width: 900px) {
+  .chipflow-wrap { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  .flow-hero { grid-template-columns: 1fr; }
+  .flow-tiles { grid-template-columns: 1fr 1fr; order: 0; }
+  .flow-verdict { padding: 14px 16px; }
+}
+
+/* ================================================================ 買進評等 */
+.vd-hero { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px 24px; align-items: stretch; }
+.vd-head { border-radius: var(--radius-sm); padding: 20px 22px; background: var(--panel-2);
+  border-left: 5px solid var(--accent); display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+.vd-head.bull { border-left-color: var(--up); background: linear-gradient(110deg, rgba(255,107,122,.14), var(--panel-2) 70%); }
+.vd-head.bear { border-left-color: var(--down); background: linear-gradient(110deg, rgba(70,211,154,.14), var(--panel-2) 70%); }
+.vd-head.warn { border-left-color: var(--warn); background: linear-gradient(110deg, rgba(255,194,75,.14), var(--panel-2) 70%); }
+.vd-head.bull > b { color: var(--up); } .vd-head.bear > b { color: var(--down); } .vd-head.warn > b { color: var(--warn); }
+.vd-q { font-size: 12px; color: var(--muted); }
+.vd-head > b { font-size: clamp(24px, 2.6vw, 36px); font-weight: 900; line-height: 1.2; }
+.vd-head > em { font-style: normal; font-size: 13px; color: var(--txt-2); line-height: 1.7; }
+
+.vd-meter { background: var(--panel-2); border-radius: var(--radius-sm); padding: 16px 18px;
+  display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.vd-scale { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+.vd-track { position: relative; height: 12px; border-radius: 99px;
+  background: linear-gradient(90deg, var(--down), var(--panel-3) 42%, var(--panel-3) 58%, var(--up)); }
+.vd-track i { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--txt-2); opacity: .45; }
+.vd-track u { position: absolute; top: 50%; width: 18px; height: 18px; border-radius: 50%;
+  background: #fff; border: 4px solid var(--accent); transform: translate(-50%, -50%);
+  box-shadow: 0 2px 10px rgba(0,0,0,.45); text-decoration: none; }
+.vd-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 4px; }
+.vd-nums span { display: block; font-size: 11px; color: var(--muted); }
+.vd-nums b { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.vd-nums em { display: block; font-style: normal; font-size: 10.5px; color: var(--muted); }
+.vd-scope { grid-column: 1 / -1; margin: 0; font-size: 11.5px; color: var(--warn); line-height: 1.8; }
+
+.vd-reasons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 16px;
+  padding-top: 16px; border-top: 1px solid var(--line); }
+.vd-col h5 { margin: 0 0 8px; font-size: 13px; }
+.vd-col ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
+.vd-col li { font-size: 12.5px; line-height: 1.7; color: var(--txt-2); }
+.vd-col li b { display: block; font-size: 12px; }
+.vd-col li.muted { color: var(--muted); list-style: none; margin-left: -18px; }
+td.wrap { white-space: normal; text-align: left; min-width: 220px; line-height: 1.6; color: var(--txt-2); }
+#t-verdict-hist td small { color: var(--muted); font-size: 10.5px; }
+
+@media (max-width: 1000px) {
+  .vd-hero { grid-template-columns: 1fr; }
+  .vd-reasons { grid-template-columns: 1fr; }
+}
+
+/* ================================================================ 開發者署名 */
+.brand p { margin-bottom: 8px; }
+.brand .brand-credit { margin: 0 0 16px; padding-top: 8px; border-top: 1px solid var(--line);
+  font-size: 11px; line-height: 1.7; letter-spacing: .3px; color: var(--txt-2); }
+.page-credit { margin: 12px 4px 0; text-align: center; font-size: 11.5px; color: var(--muted); }

@@ -10,6 +10,7 @@
   const PAGE_LOADERS = {
     kline: () => T.loadKline(),
     chu: () => window.CHU.load(),
+    news: () => window.NEWS.load(),
     chain: () => T.loadIndustry(),
     compare: () => T.loadIndustry(),
     basic: () => T.loadFundamentals(),
@@ -27,7 +28,7 @@
     P.chipFlow(d); P.buySellPower(d); P.strength(d); P.dealer(d);
     P.marginChart(d); P.shareholding(d); P.instTable(d); P.instCumulative(d);
     P.revenue(d); P.river(d);
-    T.fairValue(d); T.aiVerdict(d); T.report(d); T.news();
+    T.fairValue(d); T.aiVerdict(d); T.report(d); window.VERDICT.render(d);
     T.settings(d, healthInfo);
   }
 
@@ -42,6 +43,7 @@
       S.state.fundamentals = null;
       S.state.backtest = null;
       S.state.chu = null;
+      S.state.news = null;
       renderCore(d);
       document.title = `${d.meta.stock_name} ${stockId} — 台股 AI 儀表板`;
       store.set("last_stock", stockId);
@@ -180,6 +182,8 @@
     T.klineChart();
     toast("已清除全部畫線");
   });
+
+  $("#news-days").addEventListener("change", () => runPageLoader("news"));
 
   // ------------------------------------------------------------- 回測控制
   $("#bt-run").addEventListener("click", async () => {

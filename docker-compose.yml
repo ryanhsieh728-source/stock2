@@ -6,6 +6,8 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:8091:8080"
+    volumes:
+      - ./data:/srv/data
     environment:
       TZ: Asia/Taipei
       FINMIND_TOKEN: ${FINMIND_TOKEN:-}

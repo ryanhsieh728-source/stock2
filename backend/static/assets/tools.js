@@ -251,7 +251,14 @@ window.TOOLS = (() => {
     // 半徑必須跟著容器算，ECharts 的 graph(layout:none) 直接把座標當像素用，
     // 寫死常數在小容器裡會把節點與標籤推到畫布外面被裁掉。
     const box = document.getElementById("c-chain");
-    const side = Math.min(box ? box.clientWidth : 600, box ? box.clientHeight : 460);
+    // 分頁隱藏時容器寬高是 0，照這個算會把所有節點疊在圓心。
+    // 這時不畫，標記成待重畫，等分頁顯示時再由 loadIndustry 補畫。
+    if (!box || box.clientWidth < 80 || box.clientHeight < 80) {
+      S.state.chainStale = true;
+      return;
+    }
+    S.state.chainStale = false;
+    const side = Math.min(box.clientWidth, box.clientHeight);
     const RING = side * 0.22;         // 最同步的半徑
     const SPAN = side * 0.14;         // 最不同步往外再推多遠
     const LABEL_ROOM = small ? 34 : 46;
@@ -456,7 +463,12 @@ window.TOOLS = (() => {
   }
 
   async function loadIndustry() {
-    if (S.state.industry && S.state.industryFor === S.state.stock) return;
+    if (S.state.industry && S.state.industryFor === S.state.stock) {
+      // 資料有快取也要重畫：上次畫的時候這一頁可能是隱藏的，或視窗大小已經變了
+      chainChart(S.state.industry);
+      compareCharts(S.state.industry);
+      return;
+    }
     $("#chain-note").textContent = "產業資料載入中（需逐檔抓取同業歷史，約需數秒）…";
     const ind = await api(`/api/industry/${S.state.stock}`);
     S.state.industry = ind;

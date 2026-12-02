@@ -22,8 +22,10 @@ from . import finmind as fm
 from . import fundamentals as fu
 from . import indicators as ind
 from . import market as mk
+from . import news as nw
 from . import panels as pn
 from . import strategy as st
+from . import verdict as vd
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
@@ -339,6 +341,7 @@ async def stock(stock_id: str,
         "fair_value": pn.fair_value(last_close, per_series),
         "structures": ind.chart_structures(d, bars),
     }
+    buy_verdict = vd.build(d, inst_daily, shares, per_series, an.price_zones(d))
 
     return {
         "meta": {
@@ -365,6 +368,7 @@ async def stock(stock_id: str,
             "overnight_risk": pn.overnight_risk(d),
         },
         "panels": packs,
+        "verdict": buy_verdict,
         "radar": [{"name": k, "value": int(round(float(v)))} for k, v in dims.items()],
         "zones": an.price_zones(d),
         "volume_profile": vprofile,
@@ -458,6 +462,19 @@ async def chu_route(stock_id: str,
     return out
 
 
+@app.get("/api/news/{stock_id}")
+async def news_route(stock_id: str,
+                     days: int = Query(30, ge=5, le=90)) -> dict[str, Any]:
+    """新聞情緒（關鍵字規則）與事後驗證。days 為往回的交易日數。"""
+    sid = stock_id.strip()
+    prices = await load_prices(sid, days * 2 + 60)
+    info = await fm.stock_info(sid)
+    name = info.get("stock_name") or sid
+    out = await nw.analyze(sid, name, prices, days)
+    out["meta"] = {"stock_id": sid, "stock_name": name}
+    return out
+
+
 @app.get("/api/strategies")
 async def strategies() -> dict[str, Any]:
     return {"strategies": [{"id": k, "label": v} for k, v in st.STRATEGIES.items()]}
@@ -465,6 +482,16 @@ async def strategies() -> dict[str, Any]:
 
 # On Cloudflare Workers the static files are served by Workers Static Assets instead.
 if not fm.IS_PYODIDE and (STATIC_DIR / "assets").is_dir():
+    # 靜態檔一律要求瀏覽器先向伺服器確認（ETag 沒變就回 304）。
+    # 沒有這個標頭時瀏覽器會自行猜測快取時間，重建後會拿到新舊混雜的 JS。
+    @app.middleware("http")
+    async def _revalidate_static(request, call_next):
+        response = await call_next(request)
+        path = request.url.path
+        if path == "/" or path.startswith("/assets/"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
     app.mount("/assets", StaticFiles(directory=STATIC_DIR / "assets"), name="assets")
 
     @app.get("/")
