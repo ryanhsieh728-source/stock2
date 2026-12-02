@@ -345,7 +345,6 @@ async def stock(stock_id: str,
         "fair_value": pn.fair_value(last_close, per_series),
         "structures": ind.chart_structures(d, bars),
     }
-    buy_verdict = vd.build(d, inst_daily, shares, per_series, an.price_zones(d))
 
     return {
         "meta": {
@@ -372,7 +371,6 @@ async def stock(stock_id: str,
             "overnight_risk": pn.overnight_risk(d),
         },
         "panels": packs,
-        "verdict": buy_verdict,
         "radar": [{"name": k, "value": int(round(float(v)))} for k, v in dims.items()],
         "zones": an.price_zones(d),
         "volume_profile": vprofile,
@@ -507,6 +505,20 @@ async def search_route(q: str = Query(""), limit: int = Query(10, ge=1, le=30)) 
     return {"results": [{"stock_id": str(r["stock_id"]), "stock_name": str(r["stock_name"]),
                          "industry": str(r.get("industry_category") or "")}
                         for _, r in hit.iterrows()]}
+
+
+@app.get("/api/verdict/{stock_id}")
+async def verdict_route(stock_id: str) -> dict[str, Any]:
+    """買進評等與歷史驗證。只有 AI 研判頁會用，獨立成一支 API 是為了不拖慢其他分頁
+    （Workers 免費方案的 CPU 額度很緊，放在 /api/stock 裡會讓每一頁都多算這一段）。"""
+    sid = stock_id.strip()
+    d = ind.enrich(await load_prices(sid, 400))
+    inst_daily, _wide, _raw, _err = await load_institutional(sid, 400)
+    shares, _ = await load_shareholding(sid, 400)
+    per, _ = await fm.try_fetch("TaiwanStockPER", data_id=sid,
+                                start_date=fm.date_range(1825)[0], end_date=fm.date_range(0)[1])
+    per_series = pd.to_numeric(per["PER"], errors="coerce").dropna() if ("PER" in per) else None
+    return vd.build(d, inst_daily, shares, per_series, an.price_zones(d))
 
 
 @app.get("/api/strategies")

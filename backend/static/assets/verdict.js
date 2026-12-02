@@ -9,8 +9,7 @@ window.VERDICT = (() => {
   const ANSWER = { buy: "可以列入買進考慮", lean_buy: "先等進場訊號", wait_pullback: "先等回檔",
                    hold: "先觀望", lean_sell: "目前不建議買進", sell: "不建議買進" };
 
-  function render(d) {
-    const v = d.verdict;
+  function render(v) {
     if (!v || !v.available) {
       $("#verdict-hero").innerHTML = `<p class="note">${(v && v.error) || "無法給出評等"}</p>`;
       ["#verdict-reasons", "#verdict-levels"].forEach((q) => { $(q).innerHTML = ""; });
@@ -94,5 +93,15 @@ window.VERDICT = (() => {
        <p class="note">${h.note}</p>`;
   }
 
-  return { render };
+  /** 進 AI 研判頁才向後端要評等；同一檔股票只抓一次 */
+  async function load() {
+    if (!(S.state.verdict && S.state.verdictFor === S.state.stock)) {
+      $("#verdict-hero").innerHTML = `<p class="note">評等計算中…</p>`;
+      S.state.verdict = await S.api(`/api/verdict/${S.state.stock}`);
+      S.state.verdictFor = S.state.stock;
+    }
+    render(S.state.verdict);
+  }
+
+  return { render, load };
 })();
