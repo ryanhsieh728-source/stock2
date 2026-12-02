@@ -94,6 +94,7 @@ ETF（如 00878）沒有月營收、本益比、財報、股利資料，那些�
 | `GET /api/kline/{代號}` | K線工作台專用。`?period=D\|W\|M&bars=120`，含 DMI、乖離率、型態 |
 | `GET /api/chu/{代號}` | 朱家泓技術分析法的規則式檢查。`?bars=120` |
 | `GET /api/news/{代號}` | 新聞情緒（關鍵字規則）與事後驗證。`?days=30`（交易日數，5–90） |
+| `GET /api/search` | 依代號或中文名稱找股票，搜尋框的下拉建議用。`?q=台積&limit=10` |
 | `GET /api/industry/{代號}` | 產業星鏈與同業比較。`?top=14&days=120` |
 | `GET /api/fundamentals/{代號}` | 股利政策與財務報表 |
 | `GET /api/backtest/{代號}` | 策略回測。`?strategy=ma_cross&days=1200` |

@@ -749,3 +749,24 @@ td.wrap { white-space: normal; text-align: left; min-width: 220px; line-height: 
 .brand .brand-credit { margin: 0 0 16px; padding-top: 8px; border-top: 1px solid var(--line);
   font-size: 11px; line-height: 1.7; letter-spacing: .3px; color: var(--txt-2); }
 .page-credit { margin: 12px 4px 0; text-align: center; font-size: 11.5px; color: var(--muted); }
+
+/* ============================================================ 搜尋建議清單 */
+.search { position: relative; }
+.search input { width: 132px; font-size: 16px; letter-spacing: .5px; }
+.search input::placeholder { color: var(--muted); font-weight: 500; font-size: 13px; letter-spacing: 0; }
+.suggest { position: absolute; left: 0; top: calc(100% + 6px); z-index: 45; margin: 0; padding: 6px;
+  list-style: none; min-width: 280px; width: max-content; max-width: min(420px, 92vw);
+  max-height: 340px; overflow: auto;
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .45); }
+.suggest[hidden] { display: none; }
+.suggest li { display: grid; grid-template-columns: 62px 1fr auto; gap: 10px; align-items: baseline;
+  padding: 9px 12px; border-radius: 9px; cursor: pointer; }
+.suggest li:hover, .suggest li.active { background: var(--panel-3); }
+.suggest li b { font-variant-numeric: tabular-nums; font-size: 13.5px; }
+.suggest li span { font-size: 13.5px; color: var(--txt); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.suggest li em { font-style: normal; font-size: 11px; color: var(--muted); white-space: nowrap; }
+@media (max-width: 900px) {
+  .search input { width: auto; }
+  .suggest { right: 0; width: auto; min-width: 0; max-width: none; }
+}

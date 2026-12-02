@@ -108,11 +108,8 @@
     }));
 
   // ----------------------------------------------------------------- 搜尋
-  $("#search").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const id = $("#stock-input").value.trim();
-    if (id) load(id);
-  });
+  // 搜尋框（代號或中文名稱、下拉建議）由 search.js 處理，選定後呼叫 load
+  window.SEARCH.init(load);
 
   $("#btn-refresh").addEventListener("click", async () => {
     await fetch("/api/cache/clear", { method: "POST" });

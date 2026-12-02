@@ -475,6 +475,36 @@ async def news_route(stock_id: str,
     return out
 
 
+@app.get("/api/search")
+async def search_route(q: str = Query(""), limit: int = Query(10, ge=1, le=30)) -> dict[str, Any]:
+    """依代號或中文名稱找股票。排序：代號完全相符 > 代號開頭 > 名稱完全相符 > 名稱開頭 > 名稱包含。"""
+    text = q.strip()
+    if not text:
+        return {"results": []}
+    df, err = await fm.try_fetch("TaiwanStockInfo")
+    if df.empty:
+        return {"results": [], "error": err or "無法取得股票清單"}
+    df = df.drop_duplicates("stock_id", keep="last")
+    sid = df["stock_id"].astype(str)
+    name = df["stock_name"].astype(str)
+    key, key_nospace = text.upper(), text.replace(" ", "")
+    rank = pd.Series(99, index=df.index)
+    rank[name.str.contains(key_nospace, case=False, regex=False)] = 4
+    rank[name.str.startswith(key_nospace)] = 3
+    rank[name == key_nospace] = 2
+    rank[sid.str.upper().str.startswith(key)] = 1
+    rank[sid.str.upper() == key] = 0
+    hit = df[rank < 99].copy()
+    if hit.empty:          # 對空表 assign 一條 Series 會把整張表撐回原本的列數，要先擋掉
+        return {"results": []}
+    hit["_rank"] = rank[hit.index]
+    hit["_len"] = hit["stock_id"].astype(str).str.len()
+    hit = hit.sort_values(["_rank", "_len", "stock_id"]).head(limit)
+    return {"results": [{"stock_id": str(r["stock_id"]), "stock_name": str(r["stock_name"]),
+                         "industry": str(r.get("industry_category") or "")}
+                        for _, r in hit.iterrows()]}
+
+
 @app.get("/api/strategies")
 async def strategies() -> dict[str, Any]:
     return {"strategies": [{"id": k, "label": v} for k, v in st.STRATEGIES.items()]}

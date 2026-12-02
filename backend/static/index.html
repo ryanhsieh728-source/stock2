@@ -49,9 +49,10 @@
       <button class="nav-toggle" id="nav-toggle" aria-label="開啟選單" aria-expanded="false">☰</button>
       <h2 id="page-title">總覽</h2>
       <form id="search" class="search">
-        <input id="stock-input" value="2330" inputmode="numeric" autocomplete="off" aria-label="股票代號">
+        <input id="stock-input" value="2330" autocomplete="off" spellcheck="false" placeholder="代號或名稱" aria-label="股票代號或名稱" role="combobox" aria-expanded="false" aria-controls="search-suggest">
         <span id="stock-name" class="pill-name">台積電</span>
         <button type="submit" class="primary">分析</button>
+        <ul id="search-suggest" class="suggest" role="listbox" hidden></ul>
       </form>
       <div class="top-actions no-print">
         <div class="source" id="source-chip"><i></i><span>資料來源：FinMind</span></div>
@@ -528,6 +529,7 @@
 <script src="/assets/chu.js"></script>
 <script src="/assets/news.js"></script>
 <script src="/assets/verdict.js"></script>
+<script src="/assets/search.js"></script>
 <script src="/assets/app.js"></script>
 </body>
 </html>
