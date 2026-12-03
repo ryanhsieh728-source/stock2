@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 
 from . import finmind as fm
-from .analysis import _f
+from .analysis import _f, _fl
 
 # 財報科目：FinMind type -> 中文
 FS_FIELDS = {
@@ -143,7 +143,7 @@ def valuation_river(per: pd.DataFrame) -> dict[str, Any]:
         valid = s.dropna()
         if valid.empty:
             continue
-        out["series"][label] = [_f(v) for v in s]
+        out["series"][label] = _fl(s.values)
         out["bands"][label] = {f"p{q}": _f(float(np.percentile(valid, q))) for q in (10, 25, 50, 75, 90)}
         cur = float(valid.iloc[-1])
         pctile = float((valid <= cur).mean() * 100)

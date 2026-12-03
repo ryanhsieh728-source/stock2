@@ -22,8 +22,10 @@ from . import finmind as fm
 from . import fundamentals as fu
 from . import indicators as ind
 from . import market as mk
+from . import news as nw
 from . import panels as pn
 from . import strategy as st
+from . import verdict as vd
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
@@ -43,7 +45,11 @@ INST_LABELS = {
 
 async def load_prices(stock_id: str, days_back: int) -> pd.DataFrame:
     start, end = fm.date_range(days_back)
-    df = await fm.fetch("TaiwanStockPrice", data_id=stock_id, start_date=start, end_date=end)
+    try:
+        df = await fm.fetch("TaiwanStockPrice", data_id=stock_id, start_date=start, end_date=end)
+    except fm.FinMindError as exc:
+        # 額度用完或 token 失效時，把真正的原因回給前端，不要只丟一個 500
+        raise HTTPException(503, str(exc)) from exc
     if df.empty:
         raise HTTPException(404, f"查無 {stock_id} 的日線資料（請確認股票代號）")
     df = df.rename(columns={"max": "high", "min": "low", "Trading_Volume": "volume_shares",
@@ -112,15 +118,15 @@ async def load_margin(stock_id: str, days_back: int) -> tuple[pd.DataFrame, str 
 
 def series_payload(d: pd.DataFrame, bars: int) -> dict[str, Any]:
     t = d.tail(bars)
-    def col(name: str) -> list:
-        if name not in t:
-            return []
-        return [an._f(v, 4) for v in t[name]]
+
+    def col(name: str, nd: int = 4) -> list:
+        return an._fl(t[name].values, nd) if name in t else []
+
+    o, c, l, h = (an._fl(t[k].values) for k in ("open", "close", "low", "high"))
     return {
-        "dates": [str(pd.Timestamp(x).date()) for x in t["date"]],
-        "ohlc": [[an._f(o), an._f(c), an._f(l), an._f(h)]  # ECharts candlestick order
-                 for o, c, l, h in zip(t["open"], t["close"], t["low"], t["high"])],
-        "volume": [an._f(v, 0) for v in t["volume"]],
+        "dates": t["date"].dt.strftime("%Y-%m-%d").tolist(),
+        "ohlc": [list(x) for x in zip(o, c, l, h)],      # ECharts candlestick order
+        "volume": col("volume", 0),
         "ret": col("ret"),
         "ma5": col("ma5"), "ma10": col("ma10"), "ma20": col("ma20"), "ma60": col("ma60"),
         "bb_up": col("bb_up"), "bb_low": col("bb_low"),
@@ -159,7 +165,7 @@ async def health() -> dict[str, Any]:
         "status": "ok",
         "time": datetime.now().isoformat(timespec="seconds"),
         "finmind_token": bool(fm.TOKEN),
-        "cache_ttl": fm.CACHE_TTL,
+        "cache_ttl": fm.cache_ttl(),
     }
 
 
@@ -458,6 +464,63 @@ async def chu_route(stock_id: str,
     return out
 
 
+@app.get("/api/news/{stock_id}")
+async def news_route(stock_id: str,
+                     days: int = Query(30, ge=5, le=90)) -> dict[str, Any]:
+    """新聞情緒（關鍵字規則）與事後驗證。days 為往回的交易日數。"""
+    sid = stock_id.strip()
+    prices = await load_prices(sid, days * 2 + 60)
+    info = await fm.stock_info(sid)
+    name = info.get("stock_name") or sid
+    out = await nw.analyze(sid, name, prices, days)
+    out["meta"] = {"stock_id": sid, "stock_name": name}
+    return out
+
+
+@app.get("/api/search")
+async def search_route(q: str = Query(""), limit: int = Query(10, ge=1, le=30)) -> dict[str, Any]:
+    """依代號或中文名稱找股票。排序：代號完全相符 > 代號開頭 > 名稱完全相符 > 名稱開頭 > 名稱包含。"""
+    text = q.strip()
+    if not text:
+        return {"results": []}
+    df, err = await fm.try_fetch("TaiwanStockInfo")
+    if df.empty:
+        return {"results": [], "error": err or "無法取得股票清單"}
+    df = df.drop_duplicates("stock_id", keep="last")
+    sid = df["stock_id"].astype(str)
+    name = df["stock_name"].astype(str)
+    key, key_nospace = text.upper(), text.replace(" ", "")
+    rank = pd.Series(99, index=df.index)
+    rank[name.str.contains(key_nospace, case=False, regex=False)] = 4
+    rank[name.str.startswith(key_nospace)] = 3
+    rank[name == key_nospace] = 2
+    rank[sid.str.upper().str.startswith(key)] = 1
+    rank[sid.str.upper() == key] = 0
+    hit = df[rank < 99].copy()
+    if hit.empty:          # 對空表 assign 一條 Series 會把整張表撐回原本的列數，要先擋掉
+        return {"results": []}
+    hit["_rank"] = rank[hit.index]
+    hit["_len"] = hit["stock_id"].astype(str).str.len()
+    hit = hit.sort_values(["_rank", "_len", "stock_id"]).head(limit)
+    return {"results": [{"stock_id": str(r["stock_id"]), "stock_name": str(r["stock_name"]),
+                         "industry": str(r.get("industry_category") or "")}
+                        for _, r in hit.iterrows()]}
+
+
+@app.get("/api/verdict/{stock_id}")
+async def verdict_route(stock_id: str) -> dict[str, Any]:
+    """買進評等與歷史驗證。只有 AI 研判頁會用，獨立成一支 API 是為了不拖慢其他分頁
+    （Workers 免費方案的 CPU 額度很緊，放在 /api/stock 裡會讓每一頁都多算這一段）。"""
+    sid = stock_id.strip()
+    d = ind.enrich(await load_prices(sid, 400))
+    inst_daily, _wide, _raw, _err = await load_institutional(sid, 400)
+    shares, _ = await load_shareholding(sid, 400)
+    per, _ = await fm.try_fetch("TaiwanStockPER", data_id=sid,
+                                start_date=fm.date_range(1825)[0], end_date=fm.date_range(0)[1])
+    per_series = pd.to_numeric(per["PER"], errors="coerce").dropna() if ("PER" in per) else None
+    return vd.build(d, inst_daily, shares, per_series, an.price_zones(d))
+
+
 @app.get("/api/strategies")
 async def strategies() -> dict[str, Any]:
     return {"strategies": [{"id": k, "label": v} for k, v in st.STRATEGIES.items()]}
@@ -465,6 +528,16 @@ async def strategies() -> dict[str, Any]:
 
 # On Cloudflare Workers the static files are served by Workers Static Assets instead.
 if not fm.IS_PYODIDE and (STATIC_DIR / "assets").is_dir():
+    # 靜態檔一律要求瀏覽器先向伺服器確認（ETag 沒變就回 304）。
+    # 沒有這個標頭時瀏覽器會自行猜測快取時間，重建後會拿到新舊混雜的 JS。
+    @app.middleware("http")
+    async def _revalidate_static(request, call_next):
+        response = await call_next(request)
+        path = request.url.path
+        if path == "/" or path.startswith("/assets/"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
     app.mount("/assets", StaticFiles(directory=STATIC_DIR / "assets"), name="assets")
 
     @app.get("/")

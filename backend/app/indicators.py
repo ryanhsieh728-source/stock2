@@ -194,19 +194,23 @@ def chart_structures(df: pd.DataFrame, lookback: int = 120) -> list[dict]:
 
 
 def candle_patterns(df: pd.DataFrame, lookback: int = 120) -> list[dict]:
-    """Rule-based detection of a few classic single/two-bar patterns."""
-    d = df.tail(lookback).reset_index(drop=True)
-    o, c, h, l = d["open"], d["close"], d["high"], d["low"]
-    body = (c - o).abs()
-    rng = (h - l).replace(0, np.nan)
+    """Rule-based detection of a few classic single/two-bar patterns.
+
+    用 numpy 陣列逐筆比較；先前直接對 pandas Series 取值，同樣的迴圈慢十倍以上。
+    """
+    d = df.tail(lookback)
+    o, c, h, l = (d[k].to_numpy(dtype=float) for k in ("open", "close", "high", "low"))
+    dates = d["date"].dt.strftime("%Y-%m-%d").tolist()
+    body = np.abs(c - o)
+    rng = h - l
     out: list[dict] = []
 
     for i in range(1, len(d)):
-        day = d.loc[i, "date"]
         label = None
         side = "neutral"
+        has_range = rng[i] > 0
         # 十字星: tiny body relative to range
-        if rng[i] and body[i] / rng[i] < 0.1:
+        if has_range and body[i] / rng[i] < 0.1:
             label, side = "十字星", "neutral"
         # 吞噬
         prev_body = body[i - 1]
@@ -215,8 +219,8 @@ def candle_patterns(df: pd.DataFrame, lookback: int = 120) -> list[dict]:
                 label, side = "多頭吞噬", "bull"
             elif c[i] < o[i] and c[i - 1] > o[i - 1] and o[i] >= c[i - 1] and c[i] <= o[i - 1]:
                 label, side = "空頭吞噬", "bear"
-        # 錘子 / 上吊
-        if label is None and rng[i]:
+        # 錘子 / 流星
+        if label is None and has_range:
             lower = min(o[i], c[i]) - l[i]
             upper = h[i] - max(o[i], c[i])
             if lower > body[i] * 2 and upper < body[i] * 0.5:
@@ -224,10 +228,5 @@ def candle_patterns(df: pd.DataFrame, lookback: int = 120) -> list[dict]:
             elif upper > body[i] * 2 and lower < body[i] * 0.5:
                 label, side = "流星線", "bear"
         if label:
-            out.append({
-                "date": str(pd.Timestamp(day).date()),
-                "label": label,
-                "side": side,
-                "price": float(c[i]),
-            })
+            out.append({"date": dates[i], "label": label, "side": side, "price": float(c[i])})
     return out[-12:][::-1]

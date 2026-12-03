@@ -72,7 +72,7 @@ window.PANELS = (() => {
         { name: "日K", type: "candlestick", data: s.ohlc, z: 2,
           itemStyle: { color: UP(), color0: DOWN(), borderColor: UP(), borderColor0: DOWN() },
           markLine: { symbol: "none", silent: true,
-            label: { position: "insideEndTop", color: css("--muted"), fontSize: 10, formatter: (p) => p.name },
+            label: { show: !S.isMobile(), position: "insideEndTop", color: css("--muted"), fontSize: 10, formatter: (p) => p.name },
             lineStyle: { color: css("--accent"), type: "dashed", width: 1 }, data: marks } },
         line("MA5", s.ma5, "#7f8ff4"), line("MA10", s.ma10, "#46d39a"),
         line("MA20", s.ma20, "#ff8f7a"), line("MA60", s.ma60, "#9aa2d0", 1, "dotted"),
@@ -81,6 +81,18 @@ window.PANELS = (() => {
           itemStyle: { color: (p) => ((s.ret[p.dataIndex] || 0) >= 0 ? UP() : DOWN()), opacity: 0.65 } },
       ],
     }));
+  }
+
+  /** 手機上價位標籤會壓到 K 棒，所以圖上不標字，改列在圖的下方 */
+  function mainNote(d) {
+    const z = d.zones, fv = d.panels.fair_value;
+    const parts = [];
+    if (z.resistance) parts.push(`壓力 <b>${fmt(z.resistance)}</b>`);
+    if (z.vwap20) parts.push(`均價 <b>${fmt(z.vwap20)}</b>`);
+    if (fv && fv.available) parts.push(`合理價 <b>${fmt(fv.fair)}</b>`);
+    if (z.support) parts.push(`支撐 <b>${fmt(z.support)}</b>`);
+    const el = $("#main-note");
+    if (el) el.innerHTML = "圖上虛線由上而下：" + parts.join("｜");
   }
 
   // --------------------------------------------------------- 02 AI 決策核心
@@ -289,21 +301,21 @@ window.PANELS = (() => {
     S.multiDonut("c-health", d.panels.health, ["#46d39a", "#ffc24b", "#7f8ff4", "#ff8f7a"], 2);
   }
 
-  function lights(d) {
-    $("#lights").innerHTML = d.panels.lights.map((l) => `
-      <div class="light-row">
-        <span class="light ${l.color}"></span>
-        <div><b>${l.name}</b><em>${l.label}</em></div>
-      </div>`).join("");
-  }
+  // 信號燈已併入最上方的結論卡（dealer），這裡保留空函式讓既有呼叫不出錯
+  function lights() {}
 
   function sentiment(d) {
     const s = d.panels.sentiment;
+    const row = (name, v) => {
+      const cls = v >= 55 ? "bull" : v <= 45 ? "bear" : "";
+      const word = v >= 70 ? "明顯偏熱" : v >= 55 ? "偏熱" : v <= 30 ? "明顯偏冷" : v <= 45 ? "偏冷" : "與平時相當";
+      return `<div class="senti-row">
+        <div class="senti-head"><span>${name}</span><b class="${cls}">${v}%<small>${word}</small></b></div>
+        <div class="bar mid"><i class="${cls}" style="width:${v}%"></i></div></div>`;
+    };
     $("#sentiment").innerHTML =
-      kv("法人情緒", s.法人情緒 + "%", s.法人情緒 >= 55 ? "bull" : s.法人情緒 <= 45 ? "bear" : "") +
-      kv("主力情緒", s.主力情緒 + "%", s.主力情緒 >= 55 ? "bull" : s.主力情緒 <= 45 ? "bear" : "") +
-      kv("散戶情緒", s.散戶情緒 + "%", s.散戶情緒 >= 55 ? "bull" : s.散戶情緒 <= 45 ? "bear" : "") +
-      `<p class="note">${s.note}</p>`;
+      row("法人情緒", s.法人情緒) + row("主力情緒", s.主力情緒) + row("散戶情緒", s.散戶情緒) +
+      `<p class="note">中間的刻度是 50%，代表與這檔股票平時相當。${s.note}</p>`;
   }
 
   function confidence(d) {
@@ -322,8 +334,11 @@ window.PANELS = (() => {
 
   function chipFlow(d) {
     const f = d.panels.chip_flow;
-    const rows = f.institutional.map((i) => kv(i.name, int(i.value) + " 張", dirCls(i.value))).join("") +
-      f.margin.map((m) => kv(m.name, `${int(m.value)}（${signed(m.change, 0)}）`, dirCls(m.change))).join("");
+    const tile = (name, main, sub, cls) =>
+      `<div class="flow-tile"><span>${name}</span><b class="${cls}">${main}</b>${sub ? `<em>${sub}</em>` : ""}</div>`;
+    const rows =
+      f.institutional.map((i) => tile(i.name, signed(i.value, 0) + " 張", "", dirCls(i.value))).join("") +
+      f.margin.map((m) => tile(m.name, int(m.value) + " 張", "較前日 " + signed(m.change, 0), dirCls(m.change))).join("");
     $("#chipflow").innerHTML = rows || "<p class='note'>未取得籌碼資料。</p>";
     if (f.spark && f.spark.length) {
       setChart("c-spark", baseOpt({
@@ -354,13 +369,29 @@ window.PANELS = (() => {
   }
 
   function dealer(d) {
-    const dec = d.decision;
-    $("#dealer").innerHTML =
-      `<div class="big ${dec.dealer.tone}">主力語意：${dec.dealer.label}</div>` +
-      `<p>${dec.dealer.note}</p>` +
-      `<p>近 5 日法人合計 ${int(d.institutional.net5)} 張、近 20 日 ${int(d.institutional.net20)} 張；
-          收盤相對 20 日成交均價 ${signed(dec.dealer.rel_vwap_pct)}%。</p>` +
-      `<p class="warn-text">本系統無分點進出資料，無法辨認實際主力；此處為法人與價量推導的規則式說法。</p>`;
+    // 整頁的結論卡：主力語意放最大，旁邊是支撐這個結論的四個數字，再來是四個燈號
+    const dec = d.decision, p = d.panels;
+    const rsi = (d.series.rsi14 || []).slice(-1)[0];
+    const toneWord = { bull: "偏多", bear: "偏空", neutral: "中性" }[dec.dealer.tone] || "中性";
+    const tile = (name, main, sub, cls) =>
+      `<div class="flow-tile"><span>${name}</span><b class="${cls}">${main}</b><em>${sub}</em></div>`;
+    $("#dealer").innerHTML = `
+      <div class="flow-verdict ${dec.dealer.tone}">
+        <span class="flow-tag">主力語意・${toneWord}</span>
+        <b>${dec.dealer.label}</b>
+        <em>綜合評分 ${dec.overall} 分・${dec.grade} 級　籌碼${dec.chip_label}</em>
+      </div>
+      <div class="flow-tiles">
+        ${tile("近 5 日三大法人", signed(d.institutional.net5, 0) + " 張", "正數為買超", dirCls(d.institutional.net5))}
+        ${tile("近 20 日三大法人", signed(d.institutional.net20, 0) + " 張", "正數為買超", dirCls(d.institutional.net20))}
+        ${tile("收盤相對 20 日均價", signed(dec.dealer.rel_vwap_pct) + "%", "高於均價為正", dirCls(dec.dealer.rel_vwap_pct))}
+        ${tile("多空比", p.energy.label, `RSI ${S.isNum(rsi) ? fmt(rsi, 0) : "--"}`, p.energy.bull >= 50 ? "bull" : "bear")}
+      </div>
+      <div class="flow-lights">${p.lights.map((l) => `
+        <div class="light-row"><span class="light ${l.color}"></span>
+          <div><b>${l.name}</b><em>${l.label}</em></div></div>`).join("")}</div>
+      <p class="flow-note">${dec.dealer.note}
+        <span class="warn-text">本系統無分點進出資料，無法辨認實際主力；此處為法人與價量推導的規則式說法。</span></p>`;
   }
 
   // =============================================== 籌碼風險頁
@@ -484,7 +515,7 @@ window.PANELS = (() => {
   }
 
   return {
-    stats, mainChart, decision, radar, heatZones, riskRadar, forecast, volumeProfile,
+    stats, mainChart, mainNote, decision, radar, heatZones, riskRadar, forecast, volumeProfile,
     institutional, instTable, instCumulative, risk,
     energy, health, lights, sentiment, confidence, chipFlow, buySellPower, strength, dealer,
     marginChart, shareholding, revenue, river, dividends,

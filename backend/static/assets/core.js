@@ -196,11 +196,29 @@ window.SR = (() => {
     document.body.classList.toggle("is-busy", !!on);
   }
 
-  async function api(path) {
-    const res = await fetch(path);
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.detail || body.error || `HTTP ${res.status}`);
-    return body;
+  /** 呼叫後端。伺服器層級的暫時性失敗（閘道回 5xx 的非 JSON 頁面、斷線）會自動重試；
+   *  後端自己回的錯誤（有 detail，例如查無代號、FinMind 額度用完）重試也沒用，直接丟出。 */
+  async function api(path, tries = 3) {
+    let lastErr = new Error("載入失敗");
+    for (let i = 0; i < tries; i++) {
+      if (i) await new Promise((r) => setTimeout(r, 400 + 600 * i));
+      let res;
+      try { res = await fetch(path); }
+      catch (_) { lastErr = new Error("連線失敗，請檢查網路後重試"); continue; }
+      const text = await res.text();
+      let body = null;
+      try { body = JSON.parse(text); } catch (_) { /* 非 JSON：多半是閘道的錯誤頁 */ }
+      if (res.ok && body !== null) return body;
+      if (body && (body.detail || body.error)) {
+        const d = body.detail || body.error;
+        throw new Error(typeof d === "string" ? d : JSON.stringify(d));
+      }
+      lastErr = new Error(res.status >= 500
+        ? `伺服器暫時忙不過來（${res.status}），已自動重試 ${tries - 1} 次仍失敗`
+        : `HTTP ${res.status}`);
+      if (res.status < 500) break;
+    }
+    throw lastErr;
   }
 
   const store = {

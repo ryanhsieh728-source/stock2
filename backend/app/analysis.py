@@ -23,6 +23,15 @@ def _f(x: Any, nd: int = 2) -> float | None:
     return round(v, nd)
 
 
+def _fl(values: Any, nd: int = 2) -> list:
+    """整條數列一次轉成 JSON 安全的 list（NaN/inf -> None）。
+    比逐值呼叫 _f 快很多，圖表數列一律用這個。"""
+    a = np.asarray(values, dtype=float)
+    out = np.round(a, nd).astype(object)
+    out[~np.isfinite(a)] = None
+    return out.tolist()
+
+
 def _clip(v: float, lo: float = 0.0, hi: float = 100.0) -> float:
     return max(lo, min(hi, v))
 

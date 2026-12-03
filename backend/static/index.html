@@ -14,6 +14,7 @@
     <div class="brand">
       <h1>台股 AI</h1>
       <p>主力判讀台 · STOCK RADAR</p>
+      <p class="brand-credit">由義守大學謝名家教授開發<br>僅當作投資參考</p>
     </div>
     <nav id="nav">
       <div class="nav-group">技術面</div>
@@ -48,10 +49,12 @@
       <button class="nav-toggle" id="nav-toggle" aria-label="開啟選單" aria-expanded="false">☰</button>
       <h2 id="page-title">總覽</h2>
       <form id="search" class="search">
-        <input id="stock-input" value="2330" inputmode="numeric" autocomplete="off" aria-label="股票代號">
+        <input id="stock-input" value="2330" autocomplete="off" spellcheck="false" placeholder="代號或名稱（按 / 搜尋）" aria-label="股票代號或名稱" role="combobox" aria-expanded="false" aria-controls="search-suggest">
         <span id="stock-name" class="pill-name">台積電</span>
         <button type="submit" class="primary">分析</button>
+        <ul id="search-suggest" class="suggest" role="listbox" hidden></ul>
       </form>
+      <div class="recent no-print" id="recent" hidden></div>
       <div class="top-actions no-print">
         <div class="source" id="source-chip"><i></i><span>資料來源：FinMind</span></div>
         <button class="ghost icon-btn" id="btn-refresh" title="清除快取並重新抓取" aria-label="清快取重抓">⟳</button>
@@ -69,6 +72,10 @@
     </header>
     <div id="progress" class="progress" hidden></div>
 
+    <div id="load-error" class="load-error" role="alert" hidden>
+      <div><b>資料載入失敗</b><p id="load-error-msg"></p></div>
+      <button class="primary" id="load-error-retry" type="button">重試</button>
+    </div>
     <div id="warnings" class="warnings" hidden></div>
     <section class="quote" id="stats"></section>
     <p class="range" id="range-line">載入中…</p>
@@ -79,6 +86,7 @@
         <article class="card span-8">
           <header><b>01</b> 主K線圖 <small>均線 · 布林通道 · 壓力支撐 · 合理價</small></header>
           <div class="chart h-400" id="c-main"></div>
+          <p class="note only-mobile" id="main-note"></p>
         </article>
         <article class="card span-4">
           <header><b>02</b> AI 決策核心 <small>規則式判讀</small></header>
@@ -125,47 +133,46 @@
 
     <!-- ============================================ 主力動能 -->
     <section class="page" data-page="flow" hidden>
-      <div class="grid">
-        <article class="card span-3">
-          <header><b>10</b> AI 多空能量條 <small>20 日紅K量／黑K量</small></header>
+      <div class="grid even">
+        <article class="card span-12 verdict-card">
+          <header><b>10</b> 主力追蹤總評判 <small>先看結論 · 規則式</small></header>
+          <div id="dealer" class="flow-hero"></div>
+        </article>
+
+        <article class="card span-4">
+          <header><b>11</b> AI 多空能量條 <small>20 日紅K量／黑K量</small></header>
           <div id="energy" class="energy"></div>
         </article>
-        <article class="card span-5">
-          <header><b>11</b> 健康度綜合評估表 <small>四項規則式評分</small></header>
-          <div class="chart h-280" id="c-health"></div>
-        </article>
-        <article class="card span-2">
-          <header><b>12</b> 信號燈 <small>規則式</small></header>
-          <div id="lights" class="lights"></div>
-        </article>
-        <article class="card span-2">
-          <header><b>13</b> 個股情緒評分 <small>規則式</small></header>
-          <div id="sentiment" class="decision"></div>
-        </article>
-
         <article class="card span-4">
-          <header><b>14</b> AI 信心維度 <small>資料與訊號品質</small></header>
+          <header><b>12</b> 個股情緒評分 <small>相對這檔股票自己的歷史</small></header>
+          <div id="sentiment" class="risk"></div>
+        </article>
+        <article class="card span-4">
+          <header><b>13</b> AI 信心維度 <small>資料與訊號品質</small></header>
           <div id="confidence" class="risk"></div>
         </article>
+
         <article class="card span-4">
-          <header><b>15</b> 籌碼異動摘要 <small>今日法人與信用交易</small></header>
-          <div id="chipflow" class="decision"></div>
-          <div class="chart h-90" id="c-spark"></div>
+          <header><b>14</b> 健康度綜合評估表 <small>四項規則式評分</small></header>
+          <div class="chart h-260" id="c-health"></div>
         </article>
         <article class="card span-4">
-          <header><b>16</b> 買賣力分布圖 <small>法人與非法人</small></header>
-          <div class="chart h-280" id="c-power"></div>
+          <header><b>15</b> 買賣力分布圖 <small>法人與非法人</small></header>
+          <div class="chart h-260" id="c-power"></div>
           <p class="note" id="power-note"></p>
         </article>
-
-        <article class="card span-5">
-          <header><b>17</b> 多空強度分布 <small>規則式</small></header>
-          <div class="chart h-200" id="c-strength"></div>
+        <article class="card span-4">
+          <header><b>16</b> 多空強度分布 <small>規則式</small></header>
+          <div class="chart h-260" id="c-strength"></div>
           <p class="note" id="strength-note"></p>
         </article>
-        <article class="card span-7">
-          <header><b>18</b> 主力追蹤總評判 <small>規則式</small></header>
-          <div id="dealer" class="dealer"></div>
+
+        <article class="card span-12">
+          <header><b>17</b> 籌碼異動摘要 <small>今日法人與信用交易 · 近 20 日法人累積買賣超</small></header>
+          <div class="chipflow-wrap">
+            <div id="chipflow" class="chipflow-grid"></div>
+            <div class="chart h-140" id="c-spark"></div>
+          </div>
         </article>
       </div>
     </section>
@@ -363,6 +370,24 @@
     <!-- ============================================ AI 研判 -->
     <section class="page" data-page="ai" hidden>
       <div class="grid">
+        <article class="card span-12 verdict-card">
+          <header><b>56</b> 買進評等 <small>依量化指標 · 不含政策與突發事件 · 非投資建議</small></header>
+          <div id="verdict-hero" class="vd-hero"></div>
+          <div id="verdict-reasons" class="vd-reasons"></div>
+        </article>
+        <article class="card span-7">
+          <header><b>57</b> 評等是怎麼算出來的 <small>七個面向的權重與貢獻</small></header>
+          <div class="table-wrap" style="max-height:none"><table id="t-verdict-comp"></table></div>
+        </article>
+        <article class="card span-5">
+          <header><b>58</b> 關鍵價位 <small>參考用</small></header>
+          <div id="verdict-levels" class="decision"></div>
+        </article>
+        <article class="card span-12">
+          <header><b>59</b> 這套評等過去準不準 <small>同一檔股票的歷史驗證</small></header>
+          <div id="verdict-hist-note"></div>
+          <div class="table-wrap" style="max-height:none;margin-top:12px"><table id="t-verdict-hist"></table></div>
+        </article>
         <article class="card span-7">
           <header><b>36</b> AI 綜合研判 <small>規則式彙整，非投資建議</small></header>
           <div id="ai-verdict" class="verdict"></div>
@@ -377,9 +402,44 @@
     <!-- ============================================ 新聞情緒 -->
     <section class="page" data-page="news" hidden>
       <div class="grid">
-        <article class="card span-12">
-          <header><b>38</b> 新聞情緒 <small>需要外部新聞來源</small></header>
-          <div id="news" class="empty-state"></div>
+        <article class="card span-5">
+          <header><b>38</b> 新聞情緒總覽 <small>關鍵字規則 · 只看標題</small></header>
+          <div id="news-summary" class="decision"></div>
+        </article>
+        <article class="card span-7">
+          <header><b>51</b> 情緒與股價
+            <small>期間
+              <select id="news-days" class="mini-select">
+                <option value="20">20 個交易日</option>
+                <option value="30" selected>30 個交易日</option>
+                <option value="60">60 個交易日</option>
+                <option value="90">90 個交易日</option>
+              </select>
+            </small>
+          </header>
+          <div class="chart h-320" id="c-news"></div>
+          <p class="note">長條為排除盤勢描述後的事件情緒，虛線為全部新聞情緒，黃線為收盤價。第一次載入較長的期間要逐日抓新聞，會比較久。</p>
+        </article>
+
+        <article class="card span-7">
+          <header><b>52</b> 事後驗證 <small>情緒偏多或偏空之後，股價實際怎麼走</small></header>
+          <div id="news-verdict"></div>
+          <div class="table-wrap" style="margin-top:12px"><table id="t-news-val"></table></div>
+        </article>
+        <article class="card span-5">
+          <header><b>53</b> 情緒與漲跌的關聯 <small>相關係數</small></header>
+          <div id="news-corr" class="decision"></div>
+        </article>
+
+        <article class="card span-5">
+          <header><b>54</b> 事件分類 <small>各類則數與平均情緒</small></header>
+          <div class="chart h-280" id="c-news-cat"></div>
+          <div id="news-words"></div>
+        </article>
+        <article class="card span-7">
+          <header><b>55</b> 最新新聞 <small>最近 60 則，點標題開啟原文</small></header>
+          <div class="tool-group" id="news-filter" style="margin-bottom:10px"></div>
+          <ul id="news-list" class="news-list"></ul>
         </article>
       </div>
     </section>
@@ -461,6 +521,7 @@
     </section>
 
     <footer class="disclaimer" id="disclaimer"></footer>
+    <p class="page-credit">由義守大學謝名家教授開發，僅當作投資參考</p>
   </main>
 </div>
 
@@ -472,6 +533,9 @@
 <script src="/assets/panels.js"></script>
 <script src="/assets/tools.js"></script>
 <script src="/assets/chu.js"></script>
+<script src="/assets/news.js"></script>
+<script src="/assets/verdict.js"></script>
+<script src="/assets/search.js"></script>
 <script src="/assets/app.js"></script>
 </body>
 </html>
